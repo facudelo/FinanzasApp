@@ -279,7 +279,7 @@ export function marcarRepetidos(filas, gastos) {
   return filas.map((f) => {
     const [anio, mes] = f.vencimiento.split("-").map(Number);
     const g = gastos.find((x) => {
-      if (usados.has(x.id) || x.medio_pago !== f.medio) return false;
+      if (usados.has(x.id) || x.recurrente_id || x.medio_pago !== f.medio) return false;
       const distancia = (anio - x.year) * 12 + (mes - 1 - x.month);
       if (/\((compra|resumen) \d\d\/\d\d\/\d\d\)$/.test(x.descripcion || ""))
         return distancia === 0 && x.descripcion === f.descripcion && (x.cuota_num || null) === (f.cuota?.num || null) && (f.moneda === "USD" || Math.abs(Number(x.monto) - f.montoARS) <= 1);
@@ -291,6 +291,70 @@ export function marcarRepetidos(filas, gastos) {
     if (g) usados.add(g.id);
     return { ...f, repetido: !!g };
   });
+}
+
+// ─── Posibles duplicados ──────────────────────────────────────────────────────
+
+const esDeResumen = (g) => /^resumen-/.test(g.cuota_grupo || "");
+
+// Un recurrente se carga con fecha del día 1 y monto fijo: se compara por nombre (con monto
+// parecido) o por medio de pago e importe exacto, nunca por fecha.
+function esElRecurrente(r, desc, medio, monto) {
+  const a = claveComercio(desc), b = claveComercio(r.descripcion), m = Number(r.monto);
+  if (r.medio_pago === medio && Math.abs(m - monto) <= 1) return true;
+  const contiene = (x, y) => y.length >= 5 && ` ${x} `.includes(` ${y} `);
+  const mismoNombre = (a.length >= 3 && a === b) || contiene(a, b) || contiene(b, a);
+  return mismoNombre && m >= monto / 2 && m <= monto * 2;
+}
+
+// Marca las filas que parecen un recurrente ya aplicado en el mes en que vence el resumen.
+export function marcarRecurrentes(filas, gastos) {
+  const usados = new Set();
+  return filas.map((f) => {
+    const [anio, mes] = f.vencimiento.split("-").map(Number);
+    const g = f.repetido || f.cuota || f.montoARS <= 0 ? null : gastos.find((x) => x.recurrente_id && !usados.has(x.id)
+      && x.year === anio && x.month === mes - 1 && esElRecurrente(x, f.desc, f.medio, f.montoARS));
+    if (g) usados.add(g.id);
+    return { ...f, recurrente: g || null };
+  });
+}
+
+// Recurrentes todavía sin aplicar que ya vinieron en un resumen de ese mes.
+export function recurrentesEnResumen(recurrentes, gastosDelMes) {
+  const importados = gastosDelMes.filter((g) => esDeResumen(g) && !g.cuota_num && Number(g.monto) > 0);
+  const usados = new Set();
+  return recurrentes.filter((r) => {
+    const g = importados.find((x) => !usados.has(x.id) && esElRecurrente(r, x.descripcion, x.medio_pago, Number(x.monto)));
+    if (g) usados.add(g.id);
+    return !!g;
+  });
+}
+
+// Gastos cargados a mano que parecen el pago total de esa tarjeta.
+export function pagosDeTarjeta(gastos, medio, vencimiento, total) {
+  const otra = medio === "visa" ? /master/i : /visa/i;
+  const esta = medio === "visa" ? /visa/i : /master/i;
+  return gastos.filter((g) => {
+    if (esDeResumen(g) || g.recurrente_id || g.cuota_num || total <= 0) return false;
+    const fecha = aISO(g.fecha), monto = Number(g.monto);
+    if (!fecha || dias(fecha, vencimiento) > 15) return false;
+    if (Math.abs(monto - total) <= Math.max(1, total * 0.005)) return true;
+    const texto = `${g.descripcion || ""} ${g.sub_label || ""}`;
+    if (otra.test(texto) && !esta.test(texto)) return false;
+    return /tarjeta|resumen|visa|master/i.test(texto) && monto >= total * 0.5;
+  });
+}
+
+// Revisa los resúmenes que ya se importaron.
+export function duplicadosImportados(gastos) {
+  return resumenesImportados(gastos).flatMap((r) => {
+    const filas = gastos.filter((g) => g.cuota_grupo === r.grupo)
+      .map((g) => ({ desc: g.descripcion, medio: r.medio, montoARS: Number(g.monto), vencimiento: r.vencimiento, cuota: g.cuota_num }));
+    return [
+      ...pagosDeTarjeta(gastos, r.medio, r.vencimiento, r.total).map((g) => ({ gasto: g, tipo: "pago", resumen: r })),
+      ...marcarRecurrentes(filas, gastos).filter((f) => f.recurrente).map((f) => ({ gasto: f.recurrente, tipo: "recurrente", resumen: r })),
+    ];
+  }).filter((d, i, todos) => todos.findIndex((x) => x.gasto.id === d.gasto.id) === i);
 }
 
 // ─── Cuotas futuras ───────────────────────────────────────────────────────────

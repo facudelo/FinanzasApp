@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { leerLineasPdf } from "./leerPdf";
-import { parsearResumen, sugerirCategoria, descripcionGasto, marcarRepetidos, claveComercio, faltaCategoria, resumenesImportados } from "./resumenTarjeta";
+import { parsearResumen, sugerirCategoria, descripcionGasto, marcarRepetidos, marcarRecurrentes, pagosDeTarjeta, duplicadosImportados, claveComercio, faltaCategoria, resumenesImportados } from "./resumenTarjeta";
 
 const MARCAS = { visa: "Visa", mastercard: "Mastercard" };
 const plata = (n, moneda = "ARS") => `${moneda === "USD" ? "USD " : "$"}${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -16,7 +16,7 @@ async function buscarTC(fecha, tcActual) {
   return tcActual;
 }
 
-export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Modal, onGuardar, onDeshacer, onClose }) {
+export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Modal, onGuardar, onDeshacer, onBorrar, onClose }) {
   const [resumenes, setResumenes] = useState([]);
   const [filas, setFilas] = useState([]);
   const [errores, setErrores] = useState([]);
@@ -25,6 +25,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
   const [soloRevisar, setSoloRevisar] = useState(false);
   const [aDeshacer, setADeshacer] = useState(null);
   const [borrando, setBorrando] = useState(false);
+  const [aBorrar, setABorrar] = useState(null);
 
   // Recalcula lo que depende del tipo de cambio y vuelve a buscar repetidos.
   const recalcular = (lista, rs, existentes = gastos) => {
@@ -32,8 +33,9 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
       const r = rs.find((x) => x.id === f.resumenId);
       return { ...f, tc: r.tc, montoARS: Math.round((f.moneda === "USD" ? f.monto * r.tc : f.monto) * 100) / 100 };
     });
-    return marcarRepetidos(armadas, existentes).map((f, i) => ({
-      ...f, incluir: f.repetido !== lista[i].repetido ? !f.repetido : lista[i].incluir,
+    const dudosa = (f) => f.repetido || !!f.recurrente;
+    return marcarRecurrentes(marcarRepetidos(armadas, existentes), existentes).map((f, i) => ({
+      ...f, incluir: dudosa(f) !== dudosa(lista[i]) ? !dudosa(f) : lista[i].incluir,
     }));
   };
 
@@ -85,6 +87,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
   const falta = (f) => faltaCategoria(f, cats);
   const aRevisar = filas.filter((f) => f.incluir && falta(f)).length;
   const repetidas = filas.filter((f) => f.repetido).length;
+  const recurrentes = filas.filter((f) => f.recurrente).length;
   const visibles = soloRevisar && aRevisar ? filas.filter((f) => f.incluir && falta(f)) : filas;
 
   const guardar = async () => {
@@ -94,6 +97,21 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
   };
 
   const importados = resumenesImportados(gastos);
+  const duplicados = duplicadosImportados(gastos);
+
+  const borrarDuplicado = async (id) => {
+    setBorrando(true);
+    if (await onBorrar(id)) setFilas((fs) => recalcular(fs, resumenes, gastos.filter((g) => g.id !== id)));
+    setBorrando(false);
+    setABorrar(null);
+  };
+  const botonBorrar = (g) => (aBorrar === g.id
+    ? <span>
+        <button disabled={borrando} onClick={() => borrarDuplicado(g.id)} style={{ ...enlace(C.red), fontWeight: 600 }}>{borrando ? "Borrando..." : "Sí, borrar ese gasto"}</button>
+        <button disabled={borrando} onClick={() => setABorrar(null)} style={enlace(C.t3)}>Cancelar</button>
+      </span>
+    : <button disabled={borrando || guardando} onClick={() => setABorrar(g.id)} style={enlace(C.red)}>Borrar ese gasto</button>);
+  const nombre = (g) => `“${g.descripcion || g.sub_label || "Sin descripción"}” (${g.fecha}, ${plata(Number(g.monto))})`;
 
   const deshacer = async (grupo) => {
     setBorrando(true);
@@ -131,6 +149,11 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
             {!r.controlOk && r.controles.filter((c) => Math.abs(c.esperado - c.leido) >= 0.015).map((c, i) => (
               <div key={i} style={{ color: C.amber, marginTop: 4, fontSize: 11 }}>{c.nombre}: el resumen dice {plata(c.esperado, c.moneda)} y leí {plata(c.leido, c.moneda)}</div>
             ))}
+            {pagosDeTarjeta(gastos, r.marca, r.vencimiento, filas.filter((f) => f.resumenId === r.id).reduce((s, f) => s + f.montoARS, 0)).map((g) => (
+              <div key={g.id} style={{ color: C.amber, marginTop: 6, lineHeight: 1.5 }}>
+                ⚠ {nombre(g)} parece el pago de esta tarjeta. Si importás el resumen y lo dejás, se cuenta dos veces. {botonBorrar(g)}
+              </div>
+            ))}
           </div>
         ))}
 
@@ -138,6 +161,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 12, color: C.t2 }}>
             <span>{filas.length} movimientos</span>
             {repetidas > 0 && <span style={{ color: C.amber }}>{repetidas} ya cargados (desmarcados)</span>}
+            {recurrentes > 0 && <span style={{ color: C.amber }}>{recurrentes} {recurrentes === 1 ? "parece un gasto recurrente" : "parecen gastos recurrentes"} (sin marcar)</span>}
             {aRevisar > 0 && <label style={{ display: "flex", gap: 5, alignItems: "center", cursor: "pointer", color: C.purple }}>
               <input type="checkbox" checked={soloRevisar} onChange={(e) => setSoloRevisar(e.target.checked)} />Ver solo los {aRevisar} sin categorizar</label>}
           </div>
@@ -153,6 +177,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
                       <span>{f.fecha ? fechaCorta(f.fecha) : "Cargo del resumen"}</span>
                       {f.cuota && <span style={chip(C.purple)}>cuota {f.cuota.num}/{f.cuota.total}</span>}
                       {f.repetido && <span style={chip(C.amber)}>ya cargado</span>}
+                      {f.recurrente && <span style={{ ...chip(C.amber), whiteSpace: "normal" }}>parece tu recurrente {nombre(f.recurrente)}</span>}
                       {falta(f) && <span style={chip(C.purple)}>{f.cat ? "elegí la subcategoría" : "sin categorizar"}</span>}
                     </div>
                   </div>
@@ -180,6 +205,15 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
             <Btn primary onClick={guardar} disabled={guardando || leyendo || !elegidas.length || sinTC || aRevisar > 0}>{guardando ? "Guardando..." : aRevisar > 0 ? `Falta categorizar ${aRevisar}` : `Importar ${elegidas.length} gastos`}</Btn>
           </div>
         </>}
+
+        {duplicados.length > 0 && <div style={{ border: `1px solid ${C.amber}66`, borderRadius: 8, padding: "10px 12px", fontSize: 12, color: C.t2, lineHeight: 1.6 }}>
+          <b style={{ color: C.amber }}>⚠ Posibles gastos contados dos veces ({duplicados.length})</b>
+          {duplicados.map(({ gasto, tipo, resumen }) => (
+            <div key={gasto.id} style={{ marginTop: 6 }}>
+              {nombre(gasto)}: {tipo === "pago" ? "parece el pago total" : "es un recurrente que parece venir también en el resumen"} de {MARCAS[resumen.medio] || resumen.medio} que vence {fechaCorta(resumen.vencimiento)}. {botonBorrar(gasto)}
+            </div>
+          ))}
+        </div>}
 
         {importados.length > 0 && <details style={{ borderTop: `1px solid ${C.bd}`, paddingTop: 12, fontSize: 12, color: C.t2 }} open={!filas.length}>
           <summary style={{ cursor: "pointer", color: C.t, fontWeight: 500 }}>Resúmenes importados ({importados.length})</summary>

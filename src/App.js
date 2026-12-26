@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from "react";
 import { fetchAllRows } from "./fetchAllRows";
 import ImportarResumen from "./ImportarResumen";
+import { recurrentesEnResumen } from "./resumenTarjeta";
+import { armarCopia } from "./copiaSeguridad";
 import CuotasFuturas from "./CuotasFuturas";
 import { grupoResumen } from "./resumenTarjeta";
 import { supabase } from "./supabase";
@@ -1698,9 +1700,13 @@ function Dashboard({ session }) {
     if(!recurrentes.length){toast("No hay gastos recurrentes definidos.","warning");return;}
     const existentes=monthGastos.filter(g=>g.recurrente_id);
     const yaAplicados=new Set(existentes.map(g=>g.recurrente_id));
-    const pendientes=recurrentes.filter(r=>r.activo&&!yaAplicados.has(r.id));
+    const sinAplicar=recurrentes.filter(r=>r.activo&&!yaAplicados.has(r.id));
+    const enResumen=recurrentesEnResumen(sinAplicar,monthGastos);
+    const pendientes=sinAplicar.filter(r=>!enResumen.includes(r));
+    const omitidos=enResumen.map(r=>r.descripcion||r.sub_label).join(", ");
+    if(enResumen.length&&!pendientes.length){toast(`No hay nada para aplicar: ya vinieron en el resumen de la tarjeta (${omitidos}).`,"info",6000);return;}
     if(!pendientes.length){toast(`Todos los recurrentes ya fueron aplicados en ${MONTHS[selMonth]} ${selYear}.`,"info");return;}
-    if(!await confirm(`¿Aplicar ${pendientes.length} gasto(s) recurrente(s) a ${MONTHS[selMonth]} ${selYear}?`))return;
+    if(!await confirm(`¿Aplicar ${pendientes.length} gasto(s) recurrente(s) a ${MONTHS[selMonth]} ${selYear}?${enResumen.length?` No se cargan los que ya vinieron en el resumen de la tarjeta: ${omitidos}.`:""}`))return;
     const rows=pendientes.map(r=>{
       const d=new Date(selYear,selMonth,1);
       return{
@@ -1811,6 +1817,20 @@ function Dashboard({ session }) {
     }catch(e){toast("Error al exportar: "+e.message,"error");}
   };
 
+  // ─── COPIA DE SEGURIDAD ───────────────────────────────────────────────────
+  const [copiando,setCopiando]=useState(false);
+  const descargarCopia=async()=>{
+    setCopiando(true);
+    try{
+      const [XLSX,hojas]=await Promise.all([loadSheetJS(),armarCopia(supabase,userId)]);
+      const wb=XLSX.utils.book_new();
+      hojas.forEach(h=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(h.filas),h.nombre));
+      XLSX.writeFile(wb,`finanzas_copia_${todayISO()}.xlsx`);
+      toast(`✓ Copia descargada: ${hojas[0].cantidad} gastos, ${hojas[1].cantidad} ingresos y el resto de tus datos`,"success",6000);
+    }catch(e){toast("No se descargó la copia: "+(e?.message||"no se pudo cargar el generador de Excel"),"error",8000);}
+    setCopiando(false);
+  };
+
   // ─── IMPORTAR CSV BANCARIO ────────────────────────────────────────────────
   // Detecta formato BNA, BBVA, Galicia por columnas
   const parsearCSVBanco=async(file)=>{
@@ -1919,6 +1939,14 @@ function Dashboard({ session }) {
     addChangeLog("Importación de resumen",`${filas.length} gastos de tarjeta importados`);
     toast(`✓ ${filas.length} gastos importados`,"success");
     setResumenModal(false);
+    return true;
+  };
+
+  const borrarDuplicado=async(id)=>{
+    const {data:borrados,error}=await supabase.from("gastos").delete().eq("user_id",userId).eq("id",id).select("id");
+    if(error||!borrados?.length){toast("No se pudo borrar: "+(error?.message||"no se encontró el gasto"),"error",6000);return false;}
+    setGastos(gs=>gs.filter(g=>g.id!==id));
+    toast("✓ Gasto duplicado borrado","success");
     return true;
   };
 
@@ -2157,7 +2185,7 @@ function Dashboard({ session }) {
             {id:"cargar",label:"Cargar",labelMobile:"Cargar",icon:"zap",tabs:["gastos","ingresos"]},
             {id:"inversiones",label:"Inversiones",labelMobile:"Inversiones",icon:"trend",tabs:["inversiones"]},
             {id:"reportes",label:"Reportes",labelMobile:"Reportes",icon:"activity",tabs:["reporte","cuotas","gráficos","inflación","dólar"]},
-            {id:"config",label:"Config",labelMobile:"Config",icon:"tool",tabs:["categorías","presupuesto","medios","tipos","ayuda"]},
+            {id:"config",label:"Config",labelMobile:"Config",icon:"tool",tabs:["categorías","presupuesto","medios","tipos","copia","ayuda"]},
           ].map(group=>{
             const isActive=group.tabs.includes(tab);
             const budgeCount=group.tabs.includes("presupuesto")?budAlerts.filter(a=>a.pct>=100&&!dismissedAlerts.has("bud_"+a.key)).length:0;
@@ -2190,7 +2218,7 @@ function Dashboard({ session }) {
             {id:"cargar",tabs:["gastos","ingresos"]},
             {id:"inversiones",tabs:["inversiones"]},
             {id:"reportes",tabs:["reporte","cuotas","gráficos","inflación","dólar"]},
-            {id:"config",tabs:["categorías","presupuesto","medios","tipos","ayuda"]},
+            {id:"config",tabs:["categorías","presupuesto","medios","tipos","copia","ayuda"]},
           ];
           const activeGroup=groups.find(g=>g.tabs.includes(tab));
           if(!activeGroup||activeGroup.tabs.length<=1)return null;
@@ -2198,7 +2226,7 @@ function Dashboard({ session }) {
             "gráficos":"📊 Gráficos","inflación":"📈 Inflación","dólar":"💵 Dólar",
             "medios":"💳 Medios","tipos":"📋 Tipos ingreso","ayuda":"❓ Ayuda",
             "reporte":"Reporte","cuotas":"💳 Cuotas","gastos":"Gastos","ingresos":"Ingresos",
-            "categorías":"Categorías","presupuesto":"Presupuesto","inversiones":"💰 Inversiones"
+            "categorías":"Categorías","copia":"💾 Copia","presupuesto":"Presupuesto","inversiones":"💰 Inversiones"
           };
           return(
             <div style={{display:"flex",overflowX:"auto",borderTop:`1px solid ${C.bd}`,background:C.bg3}}>
@@ -4904,6 +4932,12 @@ function Dashboard({ session }) {
           </div>
         </>}
 
+        {tab==="copia"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,padding:"20px 22px",maxWidth:620}}>
+          <div style={{fontSize:14,fontWeight:600,marginBottom:6}}>💾 Copia de seguridad</div>
+          <div style={{fontSize:13,color:C.t2,lineHeight:1.7,marginBottom:16}}>Descarga un Excel con todos tus datos, de todos los años: gastos, ingresos, inversiones, presupuestos, recurrentes y categorías. Hacela una vez por mes y guardala en un lugar privado.</div>
+          <Btn primary onClick={descargarCopia} disabled={copiando}>{copiando?"Preparando...":"⬇ Descargar copia"}</Btn>
+        </div>}
+
         {tab==="ayuda"&&<>
           <div style={{marginBottom:20}}>
             <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>❓ Centro de Ayuda</div>
@@ -5451,7 +5485,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL IMPORTAR CSV BANCARIO ─── */}
-      {resumenModal&&<ImportarResumen gastos={gastos} cats={cats} tc={tc} C={C} inp={inp} sel={sel} Btn={Btn} Modal={Modal} onGuardar={guardarResumenTarjeta} onDeshacer={deshacerResumen} onClose={()=>setResumenModal(false)}/>}
+      {resumenModal&&<ImportarResumen gastos={gastos} cats={cats} tc={tc} C={C} inp={inp} sel={sel} Btn={Btn} Modal={Modal} onGuardar={guardarResumenTarjeta} onDeshacer={deshacerResumen} onBorrar={borrarDuplicado} onClose={()=>setResumenModal(false)}/>}
 
       {csvModal&&<Modal title="⬆ Importar extracto bancario (CSV)" onClose={()=>{setCsvModal(false);setCsvMapped([]);setCsvError("");}} wide>
         <div style={{display:"flex",flexDirection:"column",gap:16}}>

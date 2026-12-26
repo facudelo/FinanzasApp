@@ -1,4 +1,4 @@
-import { parsearResumen, parsearImporte, agruparEnLineas, claveComercio, sugerirCategoria, descripcionGasto, marcarRepetidos, proyectarCuotas, grupoResumen, resumenesImportados } from "./resumenTarjeta";
+import { parsearResumen, parsearImporte, agruparEnLineas, claveComercio, sugerirCategoria, descripcionGasto, marcarRepetidos, proyectarCuotas, grupoResumen, resumenesImportados, marcarRecurrentes, recurrentesEnResumen, pagosDeTarjeta, duplicadosImportados } from "./resumenTarjeta";
 
 // Cada línea es una lista de [x, texto]. Datos inventados con la forma de los resúmenes reales.
 const lineas = (filas) => agruparEnLineas(filas.flatMap((f, i) => f.map(([x, str]) => ({ str, width: str.length * 4, transform: [1, 0, 0, 1, x, 800 - i * 10] }))));
@@ -167,4 +167,47 @@ test("agrupa los gastos importados por resumen y deja afuera los manuales", () =
     { grupo: master, medio: "mastercard", vencimiento: "2027-01-04", cantidad: 1, total: 5 },
     { grupo: visa, medio: "visa", vencimiento: "2026-12-13", cantidad: 2, total: 80.1 },
   ]);
+});
+
+describe("posibles duplicados", () => {
+  const venc = "2026-12-10";
+  const fila = (e) => ({ desc: "NETFLIX.COM", medio: "visa", montoARS: 9500, vencimiento: venc, cuota: null, repetido: false, ...e });
+  const rec = (e) => ({ id: 1, recurrente_id: "r1", year: 2026, month: 11, fecha: "1/12/2026", monto: 9000, descripcion: "Netflix", medio_pago: "efectivo", ...e });
+  const marcada = (f, g) => !!marcarRecurrentes([f], [g])[0].recurrente;
+
+  test("reconoce el recurrente por nombre aunque cambien monto, medio y día", () => {
+    expect(marcada(fila(), rec())).toBe(true);
+    expect(marcada(fila(), rec({ descripcion: null, medio_pago: "visa", monto: 9500 }))).toBe(true);
+  });
+  test("no confunde otro mes, otro monto, cuotas ni gastos comunes", () => {
+    expect(marcada(fila(), rec({ month: 10 }))).toBe(false);
+    expect(marcada(fila(), rec({ monto: 90000 }))).toBe(false);
+    expect(marcada(fila({ cuota: { num: 1, total: 3 } }), rec())).toBe(false);
+    expect(marcada(fila(), rec({ recurrente_id: null }))).toBe(false);
+    expect(marcada(fila({ desc: "COTO" }), rec())).toBe(false);
+  });
+  test("cada recurrente cubre un solo movimiento", () => {
+    expect(marcarRecurrentes([fila(), fila()], [rec()]).map((f) => !!f.recurrente)).toEqual([true, false]);
+  });
+  test("no vuelve a aplicar los recurrentes que vinieron en el resumen", () => {
+    const g = { id: 9, cuota_grupo: grupoResumen("visa", venc), monto: 9500, medio_pago: "visa", descripcion: "NETFLIX.COM (compra 15/11/26)" };
+    const gym = { id: "r2", descripcion: "Gimnasio", monto: 40000, medio_pago: "visa" };
+    expect(recurrentesEnResumen([rec({ id: "r1" }), gym], [g]).map((r) => r.id)).toEqual(["r1"]);
+    expect(recurrentesEnResumen([rec({ id: "r1" })], [{ ...g, cuota_grupo: null }])).toEqual([]);
+  });
+  test("reconoce el pago total de la tarjeta", () => {
+    const pago = (e) => pagosDeTarjeta([{ id: 5, fecha: "9/12/2026", monto: 100000, descripcion: "Pago", ...e }], "visa", venc, 100000).length;
+    expect(pago()).toBe(1);
+    expect(pago({ monto: 80000, sub_label: "Tarjeta de Crédito" })).toBe(1);
+    expect(pago({ monto: 80000 })).toBe(0);
+    expect(pago({ monto: 80000, descripcion: "Pago Mastercard", sub_label: "Tarjeta de Crédito" })).toBe(0);
+    expect(pago({ fecha: "9/10/2026" })).toBe(0);
+    expect(pago({ cuota_grupo: grupoResumen("mastercard", venc) })).toBe(0);
+  });
+  test("revisa los resúmenes ya importados", () => {
+    const g = { id: 9, cuota_grupo: grupoResumen("visa", venc), monto: 9500, medio_pago: "visa", descripcion: "NETFLIX.COM (compra 15/11/26)" };
+    const pago = { id: 5, fecha: "10/12/2026", monto: 9500, descripcion: "Pago visa" };
+    expect(duplicadosImportados([g, rec(), pago]).map((d) => [d.gasto.id, d.tipo])).toEqual([[5, "pago"], [1, "recurrente"]]);
+    expect(duplicadosImportados([rec(), pago])).toEqual([]);
+  });
 });
