@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } f
 import { fetchAllRows } from "./fetchAllRows";
 import ImportarResumen from "./ImportarResumen";
 import CuotasFuturas from "./CuotasFuturas";
+import { grupoResumen } from "./resumenTarjeta";
 import { supabase } from "./supabase";
 
 const ICONS = {
@@ -1908,7 +1909,7 @@ function Dashboard({ session }) {
       // Fecha de vencimiento: al editar un gasto, el mes se recalcula desde la fecha
       const d=new Date(m.vencimiento+"T12:00:00");
       return{user_id:userId,year:d.getFullYear(),month:d.getMonth(),cat:cat?.id,sub:sub?.id||"",monto:m.montoARS,descripcion:m.descripcion,medio_pago:m.medio,fecha:d.toLocaleDateString("es-AR"),tc_at_time:m.moneda==="USD"?m.tc:tc,cat_label:cat?.label,sub_label:sub?.label,sub_icon:sub?.icon,cat_color:cat?.color,cat_icon:cat?.icon,
-        cuota_grupo:m.cuota?`resumen-${m.id}`:null,cuota_num:m.cuota?.num??null,cuota_total:m.cuota?.total??null};
+        cuota_grupo:grupoResumen(m.medio,m.vencimiento),cuota_num:m.cuota?.num??null,cuota_total:m.cuota?.total??null};
     });
     const {data:saved,error}=await supabase.from("gastos").insert(filas).select();
     if(error){toast("No se importó ningún gasto: "+error.message,"error",6000);return false;}
@@ -1918,6 +1919,17 @@ function Dashboard({ session }) {
     addChangeLog("Importación de resumen",`${filas.length} gastos de tarjeta importados`);
     toast(`✓ ${filas.length} gastos importados`,"success");
     setResumenModal(false);
+    return true;
+  };
+
+  // Borra solo los gastos que vinieron de ese resumen, en una única operación
+  const deshacerResumen=async(grupo)=>{
+    const {data:borrados,error}=await supabase.from("gastos").delete().eq("user_id",userId).eq("cuota_grupo",grupo).select("id");
+    if(error||!borrados?.length){toast("No se pudo deshacer: "+(error?.message||"no se borró ningún gasto"),"error",6000);return false;}
+    const ids=new Set(borrados.map(b=>b.id));
+    setGastos(gs=>gs.filter(g=>!ids.has(g.id)));
+    addChangeLog("Importación deshecha",`${ids.size} gastos de tarjeta borrados`);
+    toast(`✓ Importación deshecha: ${ids.size} gastos borrados`,"success");
     return true;
   };
 
@@ -5439,7 +5451,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL IMPORTAR CSV BANCARIO ─── */}
-      {resumenModal&&<ImportarResumen gastos={gastos} cats={cats} tc={tc} C={C} inp={inp} sel={sel} Btn={Btn} Modal={Modal} onGuardar={guardarResumenTarjeta} onClose={()=>setResumenModal(false)}/>}
+      {resumenModal&&<ImportarResumen gastos={gastos} cats={cats} tc={tc} C={C} inp={inp} sel={sel} Btn={Btn} Modal={Modal} onGuardar={guardarResumenTarjeta} onDeshacer={deshacerResumen} onClose={()=>setResumenModal(false)}/>}
 
       {csvModal&&<Modal title="⬆ Importar extracto bancario (CSV)" onClose={()=>{setCsvModal(false);setCsvMapped([]);setCsvError("");}} wide>
         <div style={{display:"flex",flexDirection:"column",gap:16}}>

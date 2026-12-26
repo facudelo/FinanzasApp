@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { leerLineasPdf } from "./leerPdf";
-import { parsearResumen, sugerirCategoria, descripcionGasto, marcarRepetidos, claveComercio, faltaCategoria } from "./resumenTarjeta";
+import { parsearResumen, sugerirCategoria, descripcionGasto, marcarRepetidos, claveComercio, faltaCategoria, resumenesImportados } from "./resumenTarjeta";
 
 const MARCAS = { visa: "Visa", mastercard: "Mastercard" };
 const plata = (n, moneda = "ARS") => `${moneda === "USD" ? "USD " : "$"}${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -16,21 +16,23 @@ async function buscarTC(fecha, tcActual) {
   return tcActual;
 }
 
-export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Modal, onGuardar, onClose }) {
+export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Modal, onGuardar, onDeshacer, onClose }) {
   const [resumenes, setResumenes] = useState([]);
   const [filas, setFilas] = useState([]);
   const [errores, setErrores] = useState([]);
   const [leyendo, setLeyendo] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [soloRevisar, setSoloRevisar] = useState(false);
+  const [aDeshacer, setADeshacer] = useState(null);
+  const [borrando, setBorrando] = useState(false);
 
   // Recalcula lo que depende del tipo de cambio y vuelve a buscar repetidos.
-  const recalcular = (lista, rs) => {
+  const recalcular = (lista, rs, existentes = gastos) => {
     const armadas = lista.map((f) => {
       const r = rs.find((x) => x.id === f.resumenId);
       return { ...f, tc: r.tc, montoARS: Math.round((f.moneda === "USD" ? f.monto * r.tc : f.monto) * 100) / 100 };
     });
-    return marcarRepetidos(armadas, gastos).map((f, i) => ({
+    return marcarRepetidos(armadas, existentes).map((f, i) => ({
       ...f, incluir: f.repetido !== lista[i].repetido ? !f.repetido : lista[i].incluir,
     }));
   };
@@ -90,6 +92,16 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
     const ok = await onGuardar(elegidas);
     if (!ok) setGuardando(false);
   };
+
+  const importados = resumenesImportados(gastos);
+
+  const deshacer = async (grupo) => {
+    setBorrando(true);
+    if (await onDeshacer(grupo)) setFilas((fs) => recalcular(fs, resumenes, gastos.filter((g) => g.cuota_grupo !== grupo)));
+    setBorrando(false);
+    setADeshacer(null);
+  };
+  const enlace = (color) => ({ background: "none", border: "none", color, cursor: "pointer", fontSize: 12, padding: "3px 6px" });
 
   const chip = (color) => ({ fontSize: 10, color, background: color + "18", borderRadius: 4, padding: "1px 5px", whiteSpace: "nowrap" });
   const chico = { ...sel, padding: "3px 6px", fontSize: 11, minWidth: 0, flex: "1 1 110px" };
@@ -168,6 +180,23 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
             <Btn primary onClick={guardar} disabled={guardando || leyendo || !elegidas.length || sinTC || aRevisar > 0}>{guardando ? "Guardando..." : aRevisar > 0 ? `Falta categorizar ${aRevisar}` : `Importar ${elegidas.length} gastos`}</Btn>
           </div>
         </>}
+
+        {importados.length > 0 && <details style={{ borderTop: `1px solid ${C.bd}`, paddingTop: 12, fontSize: 12, color: C.t2 }} open={!filas.length}>
+          <summary style={{ cursor: "pointer", color: C.t, fontWeight: 500 }}>Resúmenes importados ({importados.length})</summary>
+          <div style={{ maxHeight: 220, overflowY: "auto", marginTop: 8 }}>
+            {importados.map((r) => (
+              <div key={r.grupo} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "7px 0", borderBottom: `1px solid ${C.bd}` }}>
+                <span style={{ flex: "1 1 200px" }}><b style={{ color: C.t }}>{MARCAS[r.medio] || r.medio}</b> · vence {fechaCorta(r.vencimiento)} · {r.cantidad} gastos · {plata(r.total)}</span>
+                {aDeshacer === r.grupo
+                  ? <span>
+                      <button disabled={borrando} onClick={() => deshacer(r.grupo)} style={{ ...enlace(C.red), fontWeight: 600 }}>{borrando ? "Borrando..." : `Sí, borrar ${r.cantidad} gastos`}</button>
+                      <button disabled={borrando} onClick={() => setADeshacer(null)} style={enlace(C.t3)}>Cancelar</button>
+                    </span>
+                  : <button disabled={borrando || guardando} onClick={() => setADeshacer(r.grupo)} style={enlace(C.red)}>↩ Deshacer</button>}
+              </div>
+            ))}
+          </div>
+        </details>}
       </div>
     </Modal>
   );

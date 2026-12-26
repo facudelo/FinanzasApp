@@ -1,4 +1,4 @@
-import { parsearResumen, parsearImporte, agruparEnLineas, claveComercio, sugerirCategoria, descripcionGasto, marcarRepetidos, proyectarCuotas } from "./resumenTarjeta";
+import { parsearResumen, parsearImporte, agruparEnLineas, claveComercio, sugerirCategoria, descripcionGasto, marcarRepetidos, proyectarCuotas, grupoResumen, resumenesImportados } from "./resumenTarjeta";
 
 // Cada línea es una lista de [x, texto]. Datos inventados con la forma de los resúmenes reales.
 const lineas = (filas) => agruparEnLineas(filas.flatMap((f, i) => f.map(([x, str]) => ({ str, width: str.length * 4, transform: [1, 0, 0, 1, x, 800 - i * 10] }))));
@@ -156,4 +156,15 @@ describe("repetidos", () => {
     expect(marcarRepetidos([fila({ cuota: { num: 2, total: 6 } })], [cuota])[0].repetido).toBe(true);
     expect(marcarRepetidos([fila({ cuota: { num: 3, total: 6 } })], [cuota])[0].repetido).toBe(false);
   });
+});
+
+test("agrupa los gastos importados por resumen y deja afuera los manuales", () => {
+  const visa = grupoResumen("visa", "2026-12-13"), master = grupoResumen("mastercard", "2027-01-04");
+  expect(resumenesImportados([
+    { cuota_grupo: visa, monto: 100.1 }, { cuota_grupo: visa, monto: "-20" }, { cuota_grupo: master, monto: 5 },
+    { cuota_grupo: null, monto: 999 }, { monto: 999 }, { cuota_grupo: "2026-12-01-1766600000000", monto: 999 },
+  ])).toEqual([
+    { grupo: master, medio: "mastercard", vencimiento: "2027-01-04", cantidad: 1, total: 5 },
+    { grupo: visa, medio: "visa", vencimiento: "2026-12-13", cantidad: 2, total: 80.1 },
+  ]);
 });

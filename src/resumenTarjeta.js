@@ -337,3 +337,21 @@ function crearCuota(g, mes, num, cargada) {
   const desc = (g.descripcion || g.sub_label || "Cuota").replace(/\s*\((compra|resumen|USD)[^)]*\)/g, "").replace(/\s+\d+\/\d+$/, "");
   return { mes, desc, num, total: g.cuota_total, monto: Number(g.monto), medio: g.medio_pago, cargada };
 }
+
+// ─── Resúmenes ya importados ──────────────────────────────────────────────────
+
+// Se guarda en cuota_grupo de cada gasto importado, para poder deshacer la importación.
+export const grupoResumen = (medio, vencimiento) => `resumen-${medio}-${vencimiento}`;
+
+export function resumenesImportados(gastos) {
+  const grupos = new Map();
+  for (const g of gastos) {
+    const m = (g.cuota_grupo || "").match(/^resumen-(.+)-(\d{4}-\d{2}-\d{2})$/);
+    if (!m) continue;
+    const r = grupos.get(g.cuota_grupo) || { grupo: g.cuota_grupo, medio: m[1], vencimiento: m[2], cantidad: 0, total: 0 };
+    r.cantidad++;
+    r.total = redondear(r.total + Number(g.monto));
+    grupos.set(g.cuota_grupo, r);
+  }
+  return [...grupos.values()].sort((a, b) => (a.vencimiento < b.vencimiento ? 1 : -1));
+}
