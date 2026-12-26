@@ -9,7 +9,7 @@ export default function CuotasFuturas({ gastos, medios, meses, C, formato }) {
 
   return (
     <>
-      <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>💳 Cuotas futuras</div>
+      <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Cuotas futuras</div>
       <div style={{ fontSize: 12, color: C.t3, marginBottom: 16, lineHeight: 1.6 }}>
         Lo que ya tenés comprometido. Las cuotas proyectadas son un cálculo y no se guardan como gastos: cuando importás el resumen, se reemplazan por las reales.
       </div>

@@ -125,7 +125,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
   const chico = { ...sel, padding: "3px 6px", fontSize: 11, minWidth: 0, flex: "1 1 110px" };
 
   return (
-    <Modal title="💳 Importar resumen de tarjeta (PDF)" onClose={onClose} wide>
+    <Modal title="Importar resumen de tarjeta (PDF)" onClose={onClose} wide>
       <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ background: C.bg3, borderRadius: 8, padding: "10px 14px", fontSize: 12, color: C.t2, lineHeight: 1.6 }}>
           Resúmenes <b>Visa y Mastercard de ICBC</b>. Podés elegir varios a la vez. El PDF se lee en tu dispositivo y no se sube a ningún lado.

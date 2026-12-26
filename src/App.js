@@ -6,6 +6,11 @@ import { armarCopia } from "./copiaSeguridad";
 import CuotasFuturas from "./CuotasFuturas";
 import { grupoResumen } from "./resumenTarjeta";
 import { supabase } from "./supabase";
+import Encabezado, { estilosBase, MESES_LARGOS } from "./Encabezado";
+import { ResumenPeriodo, CategoriasPlegables } from "./Inicio";
+import ListaGastos from "./ListaGastos";
+import Menu from "./Menu";
+import AvisoVersion from "./AvisoVersion";
 
 const ICONS = {
   home:`<path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>`,
@@ -46,10 +51,10 @@ const now = new Date();
 const MEDIOS_PAGO_BASE = [
   { id:"efectivo",      label:"Efectivo",            color:"#34C88A" },
   { id:"transferencia", label:"Transferencia",        color:"#38BDF8" },
-  { id:"visa",          label:"Visa Crédito",         color:"#1A1F71" },
-  { id:"mastercard",    label:"Mastercard Crédito",   color:"#EB001B" },
-  { id:"debito",        label:"Débito",               color:"#4E9EF5" },
-  { id:"uala",          label:"Ualá",                 color:"#7B2FBE" },
+  { id:"visa",          label:"Visa Crédito",         color:"#6C7BFF" },
+  { id:"mastercard",    label:"Mastercard Crédito",   color:"#F2645A" },
+  { id:"debito",        label:"Débito",               color:"#2DD4BF" },
+  { id:"uala",          label:"Ualá",                 color:"#B07CF0" },
   { id:"mp_debito",     label:"MP Débito",            color:"#00B1EA" },
   { id:"mp_credito",    label:"MP Crédito",           color:"#009EE3" },
 ];
@@ -72,7 +77,7 @@ const TIPOS_INGRESO_DEFAULT = [
 // ─── PLATAFORMAS DE INVERSIÓN ─────────────────────────────────────────────────
 const PLATAFORMAS_BASE = [
   { id:"binance",   label:"Binance",       color:"#F0B90B", icon:"trend"     },
-  { id:"iol",       label:"IOL",           color:"#1565C0", icon:"briefcase" },
+  { id:"iol",       label:"IOL",           color:"#4A90E2", icon:"briefcase" },
   { id:"cocos",     label:"Cocos Capital", color:"#FF6B35", icon:"trend"     },
   { id:"mp_inv",    label:"Mercado Pago",  color:"#00B1EA", icon:"dollar"    },
   { id:"usd_cash",  label:"USD Efectivo",  color:"#34C88A", icon:"dollar"    },
@@ -141,25 +146,34 @@ const DEFAULT_CATS = [
   ]},
 ];
 
-const C = {
+const C_OSCURO = {
+  oscuro:true, boton:"#2F7DE0",
   bg:"#0D0F14", bg2:"#13161E", bg3:"#1A1E2A", bg4:"#222638",
   bd:"rgba(255,255,255,0.07)", bd2:"rgba(255,255,255,0.12)",
-  t:"#F0F2F8", t2:"#8B91A8", t3:"#555D75",
-  green:"#34C88A", red:"#E05C5C", blue:"#4E9EF5", purple:"#A78BFA", amber:"#F5A623", warning:"#F5A623",
+  t:"#F0F2F8", t2:"#A3A9BD", t3:"#7F879E",
+  green:"#34C88A", red:"#E8696B", blue:"#4E9EF5", purple:"#A78BFA", amber:"#F5A623", warning:"#F5A623",
 };
 
-const C_LIGHT = {
+const C_CLARO = {
+  oscuro:false, boton:"#2563EB",
   bg:"#F4F6FB", bg2:"#FFFFFF", bg3:"#EEF1F8", bg4:"#E3E8F0",
-  bd:"rgba(0,0,0,0.08)", bd2:"rgba(0,0,0,0.13)",
-  t:"#1A1E2A", t2:"#4A5068", t3:"#8891A8",
-  green:"#1A9E5F", red:"#C0392B", blue:"#2563EB", purple:"#7C3AED", amber:"#D97706", warning:"#D97706",
+  bd:"rgba(0,0,0,0.09)", bd2:"rgba(0,0,0,0.15)",
+  t:"#1A1E2A", t2:"#4A5068", t3:"#667085",
+  green:"#15803D", red:"#C0392B", blue:"#2563EB", purple:"#7C3AED", amber:"#B45309", warning:"#B45309",
 };
+
+// Los componentes de este archivo leen estos valores: se cambian todos juntos.
+let C, inp, sel;
+function aplicarTema(modo) {
+  C = modo==="light" ? C_CLARO : C_OSCURO;
+  inp = {background:C.bg3,border:`1px solid ${C.bd2}`,color:C.t,borderRadius:7,padding:"8px 11px",fontSize:13,outline:"none",width:"100%"};
+  sel = {...inp,cursor:"pointer"};
+  return C;
+}
+aplicarTema(localStorage.getItem("fa_theme"));
 
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#C9A84C"/><stop offset="50%" stop-color="#F0C040"/><stop offset="100%" stop-color="#A0782A"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="#0D0F14"/><text x="50" y="68" text-anchor="middle" font-size="62" font-weight="900" fill="url(#g1)" font-family="Georgia,serif">$</text></svg>`;
 const LOGO_URL = `data:image/svg+xml;base64,${btoa(LOGO_SVG)}`;
-
-const gCSS = `*{box-sizing:border-box;margin:0;padding:0}body{background:${C.bg};color:${C.t};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:${C.bd2};border-radius:4px}select option{background:${C.bg3}}@keyframes pulse{0%,100%{opacity:0.3;transform:scale(0.8)}50%{opacity:1;transform:scale(1.2)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}@keyframes popIn{0%{opacity:0;transform:scale(0.92) translateY(6px)}100%{opacity:1;transform:scale(1) translateY(0)}}.card-anim{animation:fadeUp .35s ease both}.save-ok{animation:popIn .25s ease both}.fs-11{font-size:11px}.fs-13{font-size:13px}.fs-15{font-size:15px}.fs-18{font-size:18px}.fs-22{font-size:22px}@media(max-width:600px){.hide-mobile{display:none!important}.show-mobile{display:flex!important}}@media(min-width:601px){.show-mobile{display:none!important}}.skeleton{background:linear-gradient(90deg,${C.bg3} 25%,${C.bg4} 50%,${C.bg3} 75%);background-size:200% 100%;animation:shimmer 1.4s ease infinite;border-radius:8px}@keyframes toastIn{from{opacity:0;transform:translateY(20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes toastOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(10px) scale(0.95)}}.toast-enter{animation:toastIn .25s ease both}.toast-exit{animation:toastOut .2s ease both}@keyframes fabExpand{from{opacity:0;transform:scale(0.8) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}.fab-item{animation:fabExpand .2s ease both}`;
-
 
 function Ic({ id, size=14, color="currentColor" }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: ICONS[id]||ICONS.pkg }}/>;
@@ -177,8 +191,6 @@ function fmtTx(n, cur, tcNow, tcAtTime) {
   return new Intl.NumberFormat("es-AR",{style:"currency",currency:cur==="USD"?"USD":"ARS",maximumFractionDigits:0}).format(v);
 }
 
-const inp = {background:C.bg3,border:`1px solid ${C.bd2}`,color:C.t,borderRadius:7,padding:"8px 11px",fontSize:13,outline:"none",width:"100%"};
-const sel = {...inp,cursor:"pointer"};
 
 // ─── TOAST SYSTEM ─────────────────────────────────────────────────────────────
 let _toastFn = null;
@@ -256,7 +268,7 @@ function SkeletonMCards() {
 
 
 function Btn({ children, onClick, primary, small, danger, disabled, full }) {
-  return <button onClick={onClick} disabled={disabled} style={{background:primary?C.blue:danger?C.red+"22":C.bg4,color:primary?"#fff":danger?C.red:C.t2,border:`1px solid ${primary?"transparent":danger?C.red+"44":C.bd2}`,borderRadius:7,padding:small?"5px 12px":"8px 18px",cursor:disabled?"not-allowed":"pointer",fontSize:small?12:13,fontWeight:500,whiteSpace:"nowrap",opacity:disabled?0.5:1,width:full?"100%":"auto"}}>{children}</button>;
+  return <button onClick={onClick} disabled={disabled} style={{background:primary?C.boton:danger?C.red+"22":C.bg4,color:primary?"#fff":danger?C.red:C.t2,border:`1px solid ${primary?"transparent":danger?C.red+"44":C.bd2}`,borderRadius:7,padding:small?"5px 12px":"8px 18px",cursor:disabled?"not-allowed":"pointer",fontSize:small?12:13,fontWeight:500,whiteSpace:"nowrap",opacity:disabled?0.5:1,width:full?"100%":"auto"}}>{children}</button>;
 }
 
 function Pill({ color, icon, label }) {
@@ -292,13 +304,13 @@ function Modal({ title, onClose, children, wide }) {
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:100,padding:20}}><div style={{background:C.bg2,border:`1px solid ${C.bd2}`,borderRadius:14,padding:24,width:"100%",maxWidth:wide?680:500,maxHeight:"88vh",overflowY:"auto"}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18}}><span style={{fontWeight:600,fontSize:14}}>{title}</span><button onClick={onClose} style={{background:"none",border:"none",color:C.t2,cursor:"pointer",fontSize:22}}>×</button></div>{children}</div></div>;
 }
 
-function Donut({ data, size=130 }) {
+function Donut({ data, size=130, centro }) {
   const total = data.reduce((s,x)=>s+x.val,0);
   if (!total) return <div style={{width:size,height:size,borderRadius:"50%",background:C.bg4,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,color:C.t3}}>Sin datos</div>;
   let angle=-Math.PI/2;
   const r=size/2,ir=r*0.62,cx=r,cy=r;
   const slices=data.map(d=>{
-    const a=(d.val/total)*2*Math.PI;
+    const a=Math.min(d.val/total,0.9999)*2*Math.PI;
     const x1=cx+r*Math.cos(angle),y1=cy+r*Math.sin(angle);
     angle+=a;
     const x2=cx+r*Math.cos(angle),y2=cy+r*Math.sin(angle);
@@ -306,7 +318,23 @@ function Donut({ data, size=130 }) {
     const ix2=cx+ir*Math.cos(angle),iy2=cy+ir*Math.sin(angle);
     return {...d,path:`M${x1},${y1} A${r},${r},0,${a>Math.PI?1:0},1,${x2},${y2} L${ix2},${iy2} A${ir},${ir},0,${a>Math.PI?1:0},0,${ix1},${iy1} Z`};
   });
-  return <svg width={size} height={size}>{slices.map((s,i)=><path key={i} d={s.path} fill={s.color} opacity={0.9}/>)}<circle cx={cx} cy={cy} r={ir-2} fill={C.bg3}/></svg>;
+  return <svg width={size} height={size}>{slices.map((s,i)=><path key={i} d={s.path} fill={s.color} opacity={0.9}/>)}<circle cx={cx} cy={cy} r={ir-2} fill={centro?C.bg2:C.bg3}/>{centro&&<><text x={cx} y={cy-7} textAnchor="middle" fontSize="11" fill={C.t3}>Total</text><text x={cx} y={cy+12} textAnchor="middle" fontSize={centro.length>12?12:centro.length>10?14:16} fontWeight="700" fill={C.t}>{centro}</text></>}</svg>;
+}
+
+function TortaConLista({ data, f }) {
+  const total = data.reduce((s,x)=>s+x.val,0);
+  const orden = [...data].sort((a,b)=>b.val-a.val);
+  return <div style={{display:"flex",gap:20,flexWrap:"wrap",alignItems:"center",justifyContent:"center"}}>
+    <Donut data={orden} size={160} centro={f(total)}/>
+    <div style={{flex:"1 1 190px",minWidth:0}}>
+      {orden.map((d,i)=><div key={i} style={{display:"flex",alignItems:"center",gap:8,fontSize:12.5,padding:"4px 0"}}>
+        <span style={{width:9,height:9,borderRadius:3,background:d.color,flexShrink:0}}/>
+        <span className="una-linea" style={{flex:1,color:C.t2}}>{d.label}</span>
+        <span className="numero" style={{color:C.t,fontWeight:500}}>{f(d.val)}</span>
+        <span className="numero" style={{color:C.t3,width:32,textAlign:"right"}}>{Math.round((d.val/total)*100)}%</span>
+      </div>)}
+    </div>
+  </div>;
 }
 
 function IconPicker({ value, onChange }) {
@@ -404,7 +432,7 @@ function QuickAddModal({quickType,setQuickType,cats,MEDIOS_PAGO,tiposTodos,today
               style={{flex:1,padding:"9px 0",fontSize:13,fontWeight:500,border:"none",cursor:"pointer",borderRadius:8,
                 background:quickType===t?(t==="gasto"?C.red:C.green):"transparent",
                 color:quickType===t?"#fff":C.t2,transition:"all .18s"}}>
-              {t==="gasto"?"📤  Gasto":"📥  Ingreso"}
+              {t==="gasto"?"Gasto":"Ingreso"}
             </button>
           ))}
         </div>
@@ -488,7 +516,7 @@ function QuickAddModal({quickType,setQuickType,cats,MEDIOS_PAGO,tiposTodos,today
           style={{width:"100%",background:`linear-gradient(135deg,${accentColor},${accentColor}BB)`,color:"#fff",border:"none",borderRadius:10,padding:"14px 0",fontSize:14,fontWeight:600,cursor:quickSaving?"not-allowed":"pointer",opacity:quickSaving?0.7:1,letterSpacing:"0.01em"}}>
           {quickSaving?"Guardando...":`Guardar ${quickType}`}
         </button>}
-        <div style={{textAlign:"center",marginTop:10,fontSize:11,color:C.t3}}>TC al guardar: <b style={{color:C.t2}}>${tc.toLocaleString("es-AR")}</b> · Enter para guardar</div>
+        <div style={{textAlign:"center",marginTop:10,fontSize:11,color:C.t3}}>Dólar al guardar: <b style={{color:C.t2}}>${tc.toLocaleString("es-AR")}</b> · Enter para guardar</div>
       </div>
     </div>
   );
@@ -517,7 +545,7 @@ function DupAlert({gastosDuplicados,fmtH,currency,tc,cats,delGasto,C}){
             <span style={{color:C.t3}}> · {fmtH(d.monto,currency,tc)} · {d.a.fecha}</span>
             {d.a.descripcion&&<span style={{color:C.t3}}> · {d.a.descripcion}</span>}
           </div>
-          <button onClick={()=>delGasto(d.b.id)} style={{background:C.red+"18",border:`1px solid ${C.red}33`,borderRadius:5,padding:"2px 8px",cursor:"pointer",color:C.red,fontSize:11}}>Eliminar uno</button>
+          <button onClick={()=>delGasto(d.b)} style={{background:C.red+"18",border:`1px solid ${C.red}33`,borderRadius:5,padding:"2px 8px",cursor:"pointer",color:C.red,fontSize:11}}>Eliminar uno</button>
         </div>
       ))}
     </div>}
@@ -535,7 +563,7 @@ function AlertsAccordion({ totalAlertas, onDismissAll, children }) {
             <Ic id="flag" size={12} color={C.red}/>
           </span>
           <span style={{fontSize:12,fontWeight:600,color:C.red}}>{totalAlertas} {totalAlertas===1?"alerta activa":"alertas activas"}</span>
-          <span style={{fontSize:11,color:C.t3}}>— {open?"click para ocultar":"click para ver"}</span>
+          <span style={{fontSize:11,color:C.t3}}>· {open?"ocultar":"ver"}</span>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8}}>
           <button onClick={e=>{e.stopPropagation();onDismissAll();}}
@@ -553,7 +581,7 @@ function AlertsAccordion({ totalAlertas, onDismissAll, children }) {
 function Dashboard({ session }) {
   const [themeMode,setThemeMode]=useState(()=>localStorage.getItem("fa_theme")||"dark");
   // Paleta activa según tema
-  const C=themeMode==="light"?C_LIGHT:{bg:"#0D0F14",bg2:"#13161E",bg3:"#1A1E2A",bg4:"#222638",bd:"rgba(255,255,255,0.07)",bd2:"rgba(255,255,255,0.12)",t:"#F0F2F8",t2:"#8B91A8",t3:"#555D75",green:"#34C88A",red:"#E05C5C",blue:"#4E9EF5",purple:"#A78BFA",amber:"#F5A623",warning:"#F5A623"};
+  const C=aplicarTema(themeMode);
   const toggleTheme=()=>setThemeMode(m=>{const next=m==="dark"?"light":"dark";localStorage.setItem("fa_theme",next);return next;});
   const userId=session.user.id;
   const [tab,setTab]=useState("dashboard");
@@ -640,8 +668,6 @@ function Dashboard({ session }) {
   });
 
   // ─── EDICIÓN INLINE ────────────────────────────────────────────────────────
-  const [inlineEditId,setInlineEditId]=useState(null);
-  const [inlineEditData,setInlineEditData]=useState({});
 
   // ─── HISTORIAL CAMBIOS ─────────────────────────────────────────────────────
   const [changeLog,setChangeLog]=useState(()=>{
@@ -771,7 +797,7 @@ function Dashboard({ session }) {
       if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
       if(e.key==="n"||e.key==="N"){e.preventDefault();setQuickModal(true);setQuickType("gasto");setQuickError("");setQuickOk(false);}
       if(e.key==="i"||e.key==="I"){e.preventDefault();setQuickModal(true);setQuickType("ingreso");setQuickError("");setQuickOk(false);}
-      if(e.key==="Escape"){setQuickModal(false);setFabOpen(false);}
+      if(e.key==="Escape"){setQuickModal(false);}
       if(e.key==="ArrowLeft"&&!e.shiftKey){e.preventDefault();setSelMonth(m=>{if(m===0){setSelYear(y=>y-1);return 11;}return m-1;});}
       if(e.key==="ArrowRight"&&!e.shiftKey){e.preventDefault();setSelMonth(m=>{if(m===11){setSelYear(y=>y+1);return 0;}return m+1;});}
     };
@@ -883,7 +909,7 @@ function Dashboard({ session }) {
 
   // Label del período seleccionado
   const periodoLabel=useMemo(()=>{
-    if(viewMode==="month") return `${MONTHS[selMonth]} ${selYear}`;
+    if(viewMode==="month") return `${MESES_LARGOS[selMonth]} ${selYear}`;
     if(viewMode==="year") return `Año ${selYear}`;
     const desde=selYear*12+selMonth;
     const hasta=selYearEnd*12+selMonthEnd;
@@ -1192,9 +1218,13 @@ function Dashboard({ session }) {
     saveTcHistory(tc);
   };
 
-  const delGasto=async(id)=>{
-    await supabase.from("gastos").delete().eq("id",id).eq("user_id",userId);
-    setGastos(gs=>gs.filter(g=>g.id!==id));
+  const delGasto=async(g)=>{
+    if(!await confirm(`¿Eliminar "${g.descripcion||g.sub_label||"este gasto"}" por ${fmt(g.monto,"ARS",tc)}?`,{danger:true}))return false;
+    const {error}=await supabase.from("gastos").delete().eq("id",g.id).eq("user_id",userId);
+    if(error){toast("No se pudo eliminar: "+error.message,"error",6000);return false;}
+    setGastos(gs=>gs.filter(x=>x.id!==g.id));
+    toast("Gasto eliminado","success");
+    return true;
   };
 
   const openEditGasto=(g)=>{
@@ -1211,7 +1241,9 @@ function Dashboard({ session }) {
 
   const saveEditGasto=async()=>{
     if(!editGastoDraft) return;
-    if(!editGastoDraft.monto||isNaN(editGastoDraft.monto)||parseFloat(editGastoDraft.monto)<=0){setEditGastoError("El monto debe ser mayor a cero.");return;}
+    // Las devoluciones de un resumen se guardan en negativo y también se pueden editar
+    const esDevolucion=Number(gastos.find(g=>g.id===editGastoDraft.id)?.monto)<0;
+    if(!editGastoDraft.monto||isNaN(editGastoDraft.monto)||(!esDevolucion&&parseFloat(editGastoDraft.monto)<=0)){setEditGastoError("El monto debe ser mayor a cero.");return;}
     setEditGastoLoading(true);setEditGastoError("");
     const cat=cats.find(c=>c.id===editGastoDraft.cat);
     const sub=cat?.items.find(s=>s.id===editGastoDraft.sub);
@@ -1982,18 +2014,6 @@ function Dashboard({ session }) {
   },[recurrentes,monthGastos]);
 
   // ─── GUARDAR INLINE EDIT ──────────────────────────────────────────────────
-  const saveInlineEdit=async(gastoId)=>{
-    if(!inlineEditData.monto||parseFloat(inlineEditData.monto)<=0)return;
-    const cat=cats.find(c=>c.id===inlineEditData.cat);
-    const sub=cat?.items.find(s=>s.id===inlineEditData.sub);
-    const updates={monto:parseFloat(inlineEditData.monto),cat:inlineEditData.cat,sub:inlineEditData.sub,cat_label:cat?.label,sub_label:sub?.label,sub_icon:sub?.icon,cat_color:cat?.color,cat_icon:cat?.icon,descripcion:inlineEditData.descripcion||null};
-    const {error}=await supabase.from("gastos").update(updates).eq("id",gastoId).eq("user_id",userId);
-    if(error){toast("Error: "+error.message,"error");return;}
-    setGastos(gs=>gs.map(g=>g.id===gastoId?{...g,...updates}:g));
-    addChangeLog("Edición gasto",`ID ${gastoId} → $${updates.monto} (${cat?.label})`);
-    setInlineEditId(null);setInlineEditData({});
-    toast("✓ Gasto actualizado","success");
-  };
 
   // ─── EXPORTAR CSV ─────────────────────────────────────────────────────────
   const exportarCSV=()=>{
@@ -2059,7 +2079,6 @@ function Dashboard({ session }) {
   const [quickSaving,setQuickSaving]=useState(false);
   const [quickError,setQuickError]=useState("");
   const [quickOk,setQuickOk]=useState(false);
-  const [fabOpen,setFabOpen]=useState(false);
 
   const loadSheetJS=()=>new Promise((res,rej)=>{
     if(window.XLSX){res(window.XLSX);return;}
@@ -2071,19 +2090,40 @@ function Dashboard({ session }) {
   });
 
   const AYUDA_STEPS=[
-    {icon:"trend",   title:"Dashboard",      desc:"El Dashboard es tu pantalla principal. Muestra un resumen de ingresos, gastos y balance del período seleccionado. Usá los botones Mes/Año arriba para cambiar la vista."},
-    {icon:"cart",    title:"Cargar gastos",   desc:"En la solapa Gastos, hacé click en '+ Nuevo gasto'. Elegí la categoría, subcategoría, monto, medio de pago y fecha. El gasto se asigna automáticamente al mes de la fecha que ponés."},
-    {icon:"dollar",  title:"Registrar ingresos", desc:"En la solapa Ingresos podés registrar sueldos, freelance, ahorros y más. Igual que los gastos, usá la fecha real del ingreso y quedará en el mes correcto."},
-    {icon:"archive", title:"Presupuesto",     desc:"En Presupuesto podés definir límites por categoría y subcategoría para cada mes. Cuando superás el 80% aparece una alerta en amarillo; al superarlo, en rojo. Podés copiar el presupuesto al mes siguiente con un click."},
-    {icon:"home",    title:"Categorías",      desc:"En Categorías podés personalizar todas las categorías y subcategorías. Agregá, editá o eliminá según tus gastos reales. Los cambios aplican a todos los meses."},
-    {icon:"card",    title:"Tipo de cambio",  desc:"La barra de TC muestra el valor oficial BNA actualizado automáticamente. Hacé click en '▼ Cotizaciones' para ver todos los tipos de cambio y elegir cuál usar. También podés ingresar un TC manual."},
-    {icon:"flag",    title:"Gastos hormiga",  desc:"La app detecta automáticamente los 'gastos hormiga': subcategorías con 3 o más transacciones en el mes. Aparecen como alertas en violeta en el dashboard para que los tengas en cuenta."},
+    {icon:"trend",   title:"Inicio",         desc:"Muestra cuánto te queda disponible y en qué gastaste. Con las flechas cambiás de mes; también podés ver un rango o el año entero. Tocá una categoría para abrir sus subcategorías."},
+    {icon:"cart",    title:"Cargar gastos",  desc:"Usá el botón Cargar (+ en el celular) para anotar un gasto rápido. En Movimientos → Gastos, 'Nuevo gasto' permite además cargarlo en cuotas. Para corregir o eliminar un gasto, tocalo en la lista."},
+    {icon:"card",    title:"Resumen de tarjeta", desc:"En Movimientos → Gastos, 'Importar resumen PDF' carga todos los consumos de Visa o Mastercard de ICBC. Ahí mismo podés deshacer una importación y ver posibles gastos contados dos veces. Las cuotas que faltan están en Reportes → Cuotas."},
+    {icon:"dollar",  title:"Ingresos",       desc:"En Movimientos → Ingresos registrás sueldos, trabajos y ahorros. Usá la fecha real y quedan en el mes correcto."},
+    {icon:"archive", title:"Presupuesto",    desc:"En Ajustes → Presupuesto definís límites por categoría y subcategoría para cada mes. Si te pasás, aparece un aviso en rojo. Podés copiarlo al mes siguiente."},
+    {icon:"home",    title:"Categorías",     desc:"En Ajustes → Categorías agregás, editás o eliminás categorías y subcategorías. Los cambios aplican a todos los meses."},
+    {icon:"globe",   title:"Dólar",          desc:"Arriba ves el valor del dólar que usa la app. Tocalo para ver todas las cotizaciones, elegir otra o escribir un valor propio."},
+    {icon:"flag",    title:"Gastos hormiga", desc:"Son subcategorías con 3 o más gastos en el mes. Aparecen como avisos en violeta para que los tengas en cuenta."},
+    {icon:"briefcase",title:"Copia de seguridad", desc:"En Ajustes → Copia de seguridad descargás un Excel con todos tus datos. Conviene hacerlo una vez por mes."},
   ];
 
   const [confirm, confirmNode] = useConfirm();
 
+  const irA=(t)=>{
+    setTab(t);
+    if(t==="inflación")fetchInflacion();
+    if(t==="dólar"){fetchInflacion();fetchTCHistorico();}
+  };
+  const abrirCargaRapida=(tipo)=>{setQuickType(tipo);setQuickError("");setQuickOk(false);setQuickModal(true);};
+  const cambiarVista=(v)=>{
+    setViewMode(v);
+    if(v==="range"&&selMonthEnd===selMonth&&selYearEnd===selYear){const fin=selYear*12+selMonth+2;setSelMonthEnd(fin%12);setSelYearEnd(Math.floor(fin/12));}
+  };
+  const anios=(()=>{
+    const cargados=gastos.map(g=>g.year);
+    const desde=Math.min(now.getFullYear(),selYear,selYearEnd,...cargados),hasta=Math.max(now.getFullYear()+1,selYear,selYearEnd,...cargados);
+    return Array.from({length:hasta-desde+1},(_,i)=>desde+i);
+  })();
+  const enMovimientos=tab==="dashboard"||tab==="gastos";
+  const mesAnteriorLargo=MESES_LARGOS[(selMonth+11)%12].toLowerCase();
+
   const catForForm=cats.find(c=>c.id===form.cat)||cats[0];
-  const donutData=cats.map(c=>({color:c.color,val:byCat[c.id]||0,label:c.label})).filter(x=>x.val>0);
+  const categoriasDelPeriodo=cats.map(c=>({...c,total:byCat[c.id]||0,subs:c.items.map(x=>({...x,val:bySub[`${c.id}|${x.id}`]||0})).filter(x=>x.val!==0).sort((a,b)=>b.val-a.val)})).filter(c=>c.total>0).sort((a,b)=>b.total-a.total);
+  const donutData=categoriasDelPeriodo.map(c=>({color:c.color,val:c.total,label:c.label}));
   const signOut=()=>supabase.auth.signOut();
   const [hideAmounts,setHideAmounts]=useState(false);
   const fmtH=(n,cur,tcArg)=>hideAmounts?"••••":fmt(n,cur,tcArg);
@@ -2109,186 +2149,40 @@ function Dashboard({ session }) {
 
   return (
     <div style={{background:C.bg,minHeight:"100vh",fontFamily:"-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif",fontSize:13,color:C.t}}>
-      <style>{`*{box-sizing:border-box;margin:0;padding:0}body{background:${C.bg};color:${C.t};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:${C.bd2};border-radius:4px}select option{background:${C.bg3}}@keyframes pulse{0%,100%{opacity:0.3;transform:scale(0.8)}50%{opacity:1;transform:scale(1.2)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}@keyframes popIn{0%{opacity:0;transform:scale(0.92) translateY(6px)}100%{opacity:1;transform:scale(1) translateY(0)}}.card-anim{animation:fadeUp .35s ease both}.save-ok{animation:popIn .25s ease both}.fs-11{font-size:11px}.fs-13{font-size:13px}.fs-15{font-size:15px}.fs-18{font-size:18px}.fs-22{font-size:22px}@media(max-width:600px){.hide-mobile{display:none!important}.show-mobile{display:flex!important}}@media(min-width:601px){.show-mobile{display:none!important}}.skeleton{background:linear-gradient(90deg,${C.bg3} 25%,${C.bg4} 50%,${C.bg3} 75%);background-size:200% 100%;animation:shimmer 1.4s ease infinite;border-radius:8px}@keyframes toastIn{from{opacity:0;transform:translateY(20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes toastOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(10px) scale(0.95)}}.toast-enter{animation:toastIn .25s ease both}.toast-exit{animation:toastOut .2s ease both}@keyframes fabExpand{from{opacity:0;transform:scale(0.8) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}.fab-item{animation:fabExpand .2s ease both}`}</style>
+      <style>{`*{box-sizing:border-box;margin:0;padding:0}body{background:${C.bg};color:${C.t};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px}::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:${C.bd2};border-radius:4px}select option{background:${C.bg3}}@keyframes pulse{0%,100%{opacity:0.3;transform:scale(0.8)}50%{opacity:1;transform:scale(1.2)}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}@keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}@keyframes shimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}@keyframes popIn{0%{opacity:0;transform:scale(0.92) translateY(6px)}100%{opacity:1;transform:scale(1) translateY(0)}}.card-anim{animation:fadeUp .35s ease both}.save-ok{animation:popIn .25s ease both}.fs-11{font-size:11px}.fs-13{font-size:13px}.fs-15{font-size:15px}.fs-18{font-size:18px}.fs-22{font-size:22px}@media(max-width:600px){.hide-mobile{display:none!important}.show-mobile{display:flex!important}}@media(min-width:601px){.show-mobile{display:none!important}}.skeleton{background:linear-gradient(90deg,${C.bg3} 25%,${C.bg4} 50%,${C.bg3} 75%);background-size:200% 100%;animation:shimmer 1.4s ease infinite;border-radius:8px}@keyframes toastIn{from{opacity:0;transform:translateY(20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes toastOut{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(10px) scale(0.95)}}.toast-enter{animation:toastIn .25s ease both}.toast-exit{animation:toastOut .2s ease both}@keyframes fabExpand{from{opacity:0;transform:scale(0.8) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}.fab-item{animation:fabExpand .2s ease both}${estilosBase(C)}`}</style>
       <ToastContainer/>
       {confirmNode}
 
-      {/* HEADER */}
-      <div translate="no" style={{background:C.bg2,borderBottom:`1px solid ${C.bd}`,padding:"0 12px"}}>
-        {/* Fila 1: logo + acciones */}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",height:44}}>
-          <div style={{display:"flex",alignItems:"center",gap:8}}>
-            <div style={{width:28,height:28,borderRadius:8,overflow:"hidden",flexShrink:0,boxShadow:"0 2px 12px rgba(201,168,76,0.3)"}}>
-              <img src={LOGO_URL} alt="Logo" style={{width:"100%",height:"100%"}}/>
-            </div>
-            <span style={{fontWeight:700,fontSize:14,letterSpacing:"-0.01em"}}>FinanzasApp</span>
-            <span title="Atajos: N=nuevo gasto · I=ingreso · ←→=cambiar mes · ESC=cerrar" style={{fontSize:10,color:C.t3,background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:5,padding:"2px 6px",cursor:"default",display:"none"}} className="hide-mobile">⌨ Atajos</span>
-          </div>
-          <div style={{display:"flex",alignItems:"center",gap:6}}>
-            {/* Toggle tema */}
-            <button onClick={toggleTheme} title={themeMode==="dark"?"Modo claro":"Modo oscuro"}
-              style={{background:themeMode==="light"?C.amber+"22":"none",border:`1px solid ${themeMode==="light"?C.amber+"66":C.bd}`,borderRadius:6,padding:"5px 8px",cursor:"pointer",color:themeMode==="light"?C.amber:C.t2,display:"flex",alignItems:"center",transition:"all .2s"}}>
-              <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                {themeMode==="dark"
-                  ?<><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></>
-                  :<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>}
-              </svg>
-            </button>
-            {/* Ocultar montos */}
-            <button onClick={()=>setHideAmounts(h=>!h)}
-              style={{background:hideAmounts?C.amber+"22":"none",border:`1px solid ${hideAmounts?C.amber+"66":C.bd}`,borderRadius:6,padding:"5px 8px",cursor:"pointer",color:hideAmounts?C.amber:C.t2,display:"flex",alignItems:"center",transition:"all .2s"}}>
-              <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                {hideAmounts
-                  ?<><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></>
-                  :<><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></>}
-              </svg>
-            </button>
-            <button onClick={signOut} title="Cerrar sesión" style={{background:"none",border:`1px solid ${C.bd}`,borderRadius:6,padding:"5px 8px",cursor:"pointer",color:C.t2,display:"flex",alignItems:"center"}}><Ic id="logout" size={14} color={C.t2}/></button>
-          </div>
-        </div>
-        {/* Fila 2: controles de período y moneda — ancho completo */}
-        <div style={{display:"flex",alignItems:"center",gap:6,paddingBottom:8,flexWrap:"wrap"}}>
-          <div style={{display:"flex",background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:6,overflow:"hidden",flexShrink:0}}>
-            {[{v:"month",l:"Mes"},{v:"range",l:"Rango"},{v:"year",l:"Año"}].map(({v,l})=>(
-              <button key={v} onClick={()=>{setViewMode(v);if(v==="range"&&selMonthEnd===selMonth&&selYearEnd===selYear){const end=(selMonth+2)%12;setSelMonthEnd(end);if(selMonth+2>11)setSelYearEnd(y=>y);} }} style={{padding:"5px 10px",fontSize:12,border:"none",cursor:"pointer",background:viewMode===v?C.bg4:"transparent",color:viewMode===v?C.t:C.t2,whiteSpace:"nowrap"}}>{l}</button>
-            ))}
-          </div>
-          {/* Mes/año inicio — siempre visible en month y range */}
-          {viewMode!=="year"&&<>
-            <select value={selMonth} onChange={e=>setSelMonth(+e.target.value)} style={{...sel,padding:"5px 6px",fontSize:12,flex:viewMode==="range"?0:1,minWidth:0,width:viewMode==="range"?84:undefined}}>
-              {MONTHS.map((m,i)=><option key={i} value={i}>{m}</option>)}
-            </select>
-            <select value={selYear} onChange={e=>setSelYear(+e.target.value)} style={{...sel,padding:"5px 6px",fontSize:12,width:68,flexShrink:0}}>
-              {(()=>{const minY=gastos.length>0?Math.min(...gastos.map(g=>g.year)):now.getFullYear();const maxY=now.getFullYear()+1;const years=[];for(let y=minY;y<=maxY;y++)years.push(y);return years.map(y=><option key={y}>{y}</option>);})()}
-            </select>
-          </>}
-          {/* Año (modo año) */}
-          {viewMode==="year"&&<select value={selYear} onChange={e=>setSelYear(+e.target.value)} style={{...sel,padding:"5px 6px",fontSize:12,width:72,flexShrink:0}}>{(()=>{const minY=gastos.length>0?Math.min(...gastos.map(g=>g.year)):now.getFullYear();const maxY=now.getFullYear()+1;const years=[];for(let y=minY;y<=maxY;y++)years.push(y);return years.map(y=><option key={y}>{y}</option>);})()}</select>}
-          {/* Fin de rango */}
-          {viewMode==="range"&&<>
-            <span style={{fontSize:11,color:C.t3,flexShrink:0}}>→</span>
-            <select value={selMonthEnd} onChange={e=>setSelMonthEnd(+e.target.value)} style={{...sel,padding:"5px 6px",fontSize:12,width:84,flexShrink:0}}>
-              {MONTHS.map((m,i)=><option key={i} value={i}>{m}</option>)}
-            </select>
-            <select value={selYearEnd} onChange={e=>setSelYearEnd(+e.target.value)} style={{...sel,padding:"5px 6px",fontSize:12,width:68,flexShrink:0}}>
-              {(()=>{const minY=gastos.length>0?Math.min(...gastos.map(g=>g.year)):now.getFullYear();const maxY=now.getFullYear()+1;const years=[];for(let y=minY;y<=maxY;y++)years.push(y);return years.map(y=><option key={y}>{y}</option>);})()}
-            </select>
-          </>}
-          <div style={{display:"flex",background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:6,overflow:"hidden",flexShrink:0}}>
-            {["ARS","USD"].map(c=><button key={c} onClick={()=>setCurrency(c)} style={{padding:"5px 10px",fontSize:12,border:"none",cursor:"pointer",background:currency===c?C.blue:"transparent",color:currency===c?"#fff":C.t2}}>{c}</button>)}
-          </div>
-        </div>
-        {/* FILA 1 — grupos principales */}
-        <div style={{display:"flex",overflowX:"auto",gap:0}}>
-          {[
-            {id:"dashboard",label:"Dashboard",labelMobile:"Inicio",icon:"home",tabs:["dashboard"]},
-            {id:"cargar",label:"Cargar",labelMobile:"Cargar",icon:"zap",tabs:["gastos","ingresos"]},
-            {id:"inversiones",label:"Inversiones",labelMobile:"Inversiones",icon:"trend",tabs:["inversiones"]},
-            {id:"reportes",label:"Reportes",labelMobile:"Reportes",icon:"activity",tabs:["reporte","cuotas","gráficos","inflación","dólar"]},
-            {id:"config",label:"Config",labelMobile:"Config",icon:"tool",tabs:["categorías","presupuesto","medios","tipos","copia","ayuda"]},
-          ].map(group=>{
-            const isActive=group.tabs.includes(tab);
-            const budgeCount=group.tabs.includes("presupuesto")?budAlerts.filter(a=>a.pct>=100&&!dismissedAlerts.has("bud_"+a.key)).length:0;
-            return(
-              <button key={group.id}
-                onClick={()=>{
-                  const dest=group.tabs[0];
-                  setTab(dest);
-                  if(dest==="inflación")fetchInflacion();
-                  if(dest==="dólar"){fetchInflacion();fetchTCHistorico();}
-                }}
-                style={{flex:1,minWidth:0,padding:"8px 4px",fontSize:11,border:"none",cursor:"pointer",background:"transparent",
-                  color:isActive?C.t:C.t2,fontWeight:isActive?600:400,
-                  borderBottom:isActive?`2px solid ${C.blue}`:"2px solid transparent",
-                  display:"flex",flexDirection:"column",alignItems:"center",gap:3}}
-              >
-                <Ic id={group.icon} size={16} color={isActive?C.blue:C.t3}/>
-                <span style={{fontSize:10,lineHeight:1.2,textAlign:"center",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%"}}>
-                  {group.label}
-                </span>
-                {budgeCount>0&&<span style={{background:C.red,color:"#fff",borderRadius:9,fontSize:9,padding:"1px 5px"}}>{budgeCount}</span>}
-              </button>
-            );
-          })}
-        </div>
-        {/* FILA 2 — subtabs del grupo activo */}
-        {(()=>{
-          const groups=[
-            {id:"dashboard",tabs:["dashboard"]},
-            {id:"cargar",tabs:["gastos","ingresos"]},
-            {id:"inversiones",tabs:["inversiones"]},
-            {id:"reportes",tabs:["reporte","cuotas","gráficos","inflación","dólar"]},
-            {id:"config",tabs:["categorías","presupuesto","medios","tipos","copia","ayuda"]},
-          ];
-          const activeGroup=groups.find(g=>g.tabs.includes(tab));
-          if(!activeGroup||activeGroup.tabs.length<=1)return null;
-          const TAB_LABELS={
-            "gráficos":"📊 Gráficos","inflación":"📈 Inflación","dólar":"💵 Dólar",
-            "medios":"💳 Medios","tipos":"📋 Tipos ingreso","ayuda":"❓ Ayuda",
-            "reporte":"Reporte","cuotas":"💳 Cuotas","gastos":"Gastos","ingresos":"Ingresos",
-            "categorías":"Categorías","copia":"💾 Copia","presupuesto":"Presupuesto","inversiones":"💰 Inversiones"
-          };
-          return(
-            <div style={{display:"flex",overflowX:"auto",borderTop:`1px solid ${C.bd}`,background:C.bg3}}>
-              {activeGroup.tabs.map(t=>(
-                <button key={t}
-                  onClick={()=>{setTab(t);if(t==="inflación")fetchInflacion();if(t==="dólar"){fetchInflacion();fetchTCHistorico();}}}
-                  style={{padding:"7px 14px",fontSize:12,border:"none",cursor:"pointer",background:"transparent",
-                    color:tab===t?C.t:C.t2,fontWeight:tab===t?500:400,
-                    borderBottom:tab===t?`2px solid ${C.blue}`:"2px solid transparent",
-                    whiteSpace:"nowrap",flexShrink:0}}
-                >
-                  {TAB_LABELS[t]||t}
-                  {t==="presupuesto"&&budAlerts.filter(a=>a.pct>=100&&!dismissedAlerts.has("bud_"+a.key)).length>0&&
-                    <span style={{marginLeft:5,background:C.red,color:"#fff",borderRadius:9,fontSize:10,padding:"1px 5px"}}>
-                      {budAlerts.filter(a=>a.pct>=100&&!dismissedAlerts.has("bud_"+a.key)).length}
-                    </span>}
-                </button>
-              ))}
-            </div>
-          );
-        })()}
-      </div>
-
-      {/* TC BAR */}
-      <div style={{background:C.bg2,borderBottom:`1px solid ${C.bd}`,padding:"7px 20px",display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-        <span style={{fontSize:10,color:C.t3,textTransform:"uppercase",letterSpacing:"0.06em",fontWeight:600}}>TC Oficial BNA</span>
-        {/* API value — primary */}
-        <div style={{display:"flex",alignItems:"center",gap:6,background:tcMode==="auto"?C.green+"15":C.bg3,border:`1px solid ${tcMode==="auto"?C.green+"44":C.bd}`,borderRadius:7,padding:"4px 10px",cursor:"pointer"}} onClick={()=>tcAuto&&setTcMode("auto")}>
-          <span style={{fontSize:11,color:tcMode==="auto"?C.green:C.t3,fontWeight:600}}>
-            {tcLoading?"···":tcAuto?`$${tcAuto.toLocaleString("es-AR")}`:"Sin dato"}
-          </span>
-          <span style={{fontSize:10,color:tcMode==="auto"?C.green:C.t3}}>API {tcMode==="auto"?"✓":""}</span>
-        </div>
-        <button onClick={()=>fetchTC(false)} style={{background:"none",border:`1px solid ${C.bd}`,borderRadius:6,padding:"3px 8px",cursor:"pointer",color:C.t3,fontSize:11}}>{tcLoading?"...":"↻"}</button>
-        {/* Separator */}
-        <span style={{color:C.bd2,fontSize:14}}>|</span>
-        {/* Manual input — secondary */}
-        <div style={{display:"flex",alignItems:"center",gap:6}}>
-          <span style={{fontSize:10,color:C.t3}}>Manual:</span>
-          <input type="text" inputMode="decimal" value={tcManual} onChange={e=>{setTcManual(+e.target.value);setTcMode("manual");}} style={{...inp,width:80,padding:"3px 7px",fontSize:12,border:`1px solid ${tcMode==="manual"?C.amber+"66":C.bd}`}}/>
-          {tcMode==="manual"&&<span style={{fontSize:10,color:C.amber}}>activo</span>}
-        </div>
-        <span style={{fontSize:11,color:C.t3,marginLeft:2}}>Usando <b style={{color:tcMode==="auto"?C.green:C.amber}}>${tc.toLocaleString("es-AR")}</b></span>
-        <button onClick={()=>setShowTCPanel(v=>!v)} style={{background:showTCPanel?C.blue+"22":"none",border:`1px solid ${showTCPanel?C.blue+"44":C.bd}`,borderRadius:6,padding:"3px 10px",cursor:"pointer",color:showTCPanel?C.blue:C.t3,fontSize:11,marginLeft:4}}>
-          {showTCPanel?"▲ Cotizaciones":"▼ Cotizaciones"}
-        </button>
-        <div style={{marginLeft:"auto",display:"flex",gap:6}}>
-          <Btn small onClick={generarShareUrl} title="Compartir resumen del mes">↗ Compartir</Btn>
-          <Btn small onClick={()=>setChangeLogModal(true)} title="Historial de cambios">📋 Historial</Btn>
-        </div>
-      </div>
+      <AvisoVersion C={C}/>
+      <Encabezado C={C} Ic={Ic} logo={LOGO_URL} tab={tab} irA={irA} vista={viewMode} onVista={cambiarVista}
+        periodo={{mes:selMonth,anio:selYear,mesFin:selMonthEnd,anioFin:selYearEnd,setMes:setSelMonth,setAnio:setSelYear,setMesFin:setSelMonthEnd,setAnioFin:setSelYearEnd}}
+        anios={anios} moneda={currency} onMoneda={setCurrency}
+        dolar={tc} dolarManual={tcMode==="manual"} dolarAbierto={showTCPanel} onDolar={()=>setShowTCPanel(v=>!v)}
+        oculto={hideAmounts} onOcultar={()=>setHideAmounts(h=>!h)}
+        excedidos={budAlerts.filter(a=>a.pct>=100&&!dismissedAlerts.has("bud_"+a.key)).length}
+        onNuevo={()=>abrirCargaRapida("gasto")}
+        acciones={[
+          {label:"Compartir resumen del mes",onClick:generarShareUrl},
+          {label:"Historial de cambios",onClick:()=>setChangeLogModal(true)},
+          {label:themeMode==="dark"?"Usar modo claro":"Usar modo oscuro",onClick:toggleTheme},
+          {label:"Cerrar sesión",onClick:signOut,peligro:true},
+        ]}/>
 
       {/* PANEL COTIZACIONES */}
-      {showTCPanel&&<div style={{background:C.bg2,borderBottom:`1px solid ${C.bd}`,padding:"14px 20px"}}>
+      {showTCPanel&&<div style={{background:C.bg2,borderBottom:`1px solid ${C.bd}`}}><div className="ancho" style={{paddingTop:14,paddingBottom:14}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-          <span style={{fontSize:11,fontWeight:600,color:C.t2,textTransform:"uppercase",letterSpacing:"0.06em"}}>Cotizaciones en tiempo real</span>
+          <span style={{fontSize:11,fontWeight:600,color:C.t2,textTransform:"uppercase",letterSpacing:"0.06em"}}>Valor del dólar que usa la app</span>
           <div style={{display:"flex",alignItems:"center",gap:8}}>
             {tcLastUpdate&&<span style={{fontSize:10,color:C.t3}}>Actualizado: {tcLastUpdate}</span>}
-            <button onClick={fetchAllTC} style={{background:"none",border:`1px solid ${C.bd}`,borderRadius:6,padding:"3px 8px",cursor:"pointer",color:C.t3,fontSize:11}}>↻ Actualizar</button>
+            <button onClick={()=>{fetchTC(false);fetchAllTC();}} style={{background:"none",border:`1px solid ${C.bd}`,borderRadius:6,padding:"3px 8px",cursor:"pointer",color:C.t3,fontSize:11}}>Actualizar</button>
           </div>
         </div>
         {allTC.length===0&&<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"10px 0"}}>Cargando cotizaciones...</div>}
+        <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12.5,color:C.t2,marginBottom:12,flexWrap:"wrap"}}>
+          Usar otro valor
+          <input type="text" inputMode="decimal" placeholder="Ej: 1500" value={tcMode==="manual"?(tcManual||""):""} onChange={e=>{const v=+e.target.value.replace(",",".")||0;setTcManual(v);setTcMode(v?"manual":"auto");}} style={{...inp,width:110,padding:"6px 9px",borderColor:tcMode==="manual"?C.amber:C.bd2}}/>
+          {tcMode==="manual"&&<button onClick={()=>setTcMode("auto")} className="boton-suave">Volver al automático</button>}
+        </label>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))",gap:8}}>
           {allTC.map(t=>(
             <div key={t.id} style={{background:C.bg3,border:`1px solid ${tcMode==="auto"&&tcAuto===t.venta?t.color+"44":C.bd}`,borderRadius:10,padding:"10px 14px",cursor:"pointer",transition:"border .2s"}}
@@ -2312,14 +2206,14 @@ function Dashboard({ session }) {
             </div>
           ))}
         </div>
-        <div style={{fontSize:10,color:C.t3,marginTop:10}}>Click en cualquier cotización para usarla como TC activo · Fuente: dolarapi.com</div>
+        <div style={{fontSize:10,color:C.t3,marginTop:10}}>Tocá una cotización para usarla en toda la app · Fuente: dolarapi.com</div>
         {/* SPARKLINE TC HISTÓRICO */}
         {tcSparkData.length>1&&(()=>{
           const spark=buildSparklineSVG(tcSparkData,C.green,220,40);
           if(!spark)return null;
           return<div style={{marginTop:14,background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:10,padding:"12px 16px",display:"flex",alignItems:"center",gap:16}}>
             <div>
-              <div style={{fontSize:10,color:C.t3,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:4}}>TC Blue — últimos {tcSparkData.length} días</div>
+              <div style={{fontSize:10,color:C.t3,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:4}}>Dólar blue, últimos {tcSparkData.length} días</div>
               <div style={{display:"flex",alignItems:"baseline",gap:8}}>
                 <span style={{fontSize:18,fontWeight:700,color:spark.lineColor}}>${spark.lastVal.toLocaleString("es-AR")}</span>
                 <span style={{fontSize:12,color:spark.lineColor,fontWeight:500}}>{spark.diff>0?"+":""}{spark.diff}%</span>
@@ -2328,41 +2222,16 @@ function Dashboard({ session }) {
             <div style={{flex:1,minWidth:120}} dangerouslySetInnerHTML={{__html:spark.svg}}/>
           </div>;
         })()}
-      </div>}
+      </div></div>}
 
-      <div style={{padding:20,paddingBottom:96}}>
-
-        {/* FAB — Speed Dial */}
-        {(()=>{
-          const fabItems=[
-            {icon:"activity",label:"Gasto rápido",color:C.blue,action:()=>{setQuickModal(true);setQuickType("gasto");setQuickError("");setQuickOk(false);setFabOpen(false);}},
-            {icon:"dollar",label:"Ingreso",color:C.green,action:()=>{setQuickModal(true);setQuickType("ingreso");setQuickError("");setQuickOk(false);setFabOpen(false);}},
-          ];
-          return(
-            <div style={{position:"fixed",bottom:28,right:24,zIndex:90,display:"flex",flexDirection:"column",alignItems:"flex-end",gap:10}}>
-              {fabOpen&&fabItems.map((item,i)=>(
-                <div key={item.label} className="fab-item" style={{display:"flex",alignItems:"center",gap:10,animationDelay:`${i*0.05}s`}}>
-                  <span style={{background:C.bg2,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"4px 10px",fontSize:12,color:C.t2,whiteSpace:"nowrap"}}>{item.label}</span>
-                  <button onClick={item.action} style={{width:40,height:40,borderRadius:"50%",background:item.color+"22",border:`1px solid ${item.color}55`,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                    <Ic id={item.icon} size={16} color={item.color}/>
-                  </button>
-                </div>
-              ))}
-              <button
-                onClick={()=>setFabOpen(v=>!v)}
-                title="Cargar gasto o ingreso"
-                style={{width:52,height:52,borderRadius:"50%",background:`linear-gradient(135deg,${C.blue},${C.purple})`,border:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",boxShadow:`0 4px 20px ${C.blue}55`,color:"#fff",fontSize:22,fontWeight:300,transition:"transform .2s",transform:fabOpen?"rotate(45deg)":"rotate(0deg)"}}
-              >+</button>
-            </div>
-          );
-        })()}
+      <main className="ancho contenido">
 
         {/* RECORDATORIO RECURRENTES */}
-        {viewMode==="month"&&hayRecurrentesSinAplicar&&!reminderDismissed&&(
+        {enMovimientos&&viewMode==="month"&&hayRecurrentesSinAplicar&&!reminderDismissed&&(
           <div style={{background:C.amber+"12",border:`1px solid ${C.amber}44`,borderRadius:10,padding:"10px 16px",marginBottom:12,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
             <div style={{display:"flex",alignItems:"center",gap:8}}>
               <Ic id="flag" size={14} color={C.amber}/>
-              <span style={{fontSize:12,color:C.t2}}>Tenés <b style={{color:C.amber}}>{recurrentes.length} gasto{recurrentes.length!==1?"s":""} recurrente{recurrentes.length!==1?"s":""}</b> sin aplicar en {MONTHS[selMonth]}.</span>
+              <span style={{fontSize:12,color:C.t2}}>Tenés <b style={{color:C.amber}}>{recurrentes.length} gasto{recurrentes.length!==1?"s":""} recurrente{recurrentes.length!==1?"s":""}</b> sin aplicar en {MESES_LARGOS[selMonth].toLowerCase()}.</span>
             </div>
             <div style={{display:"flex",gap:8}}>
               <button onClick={()=>setRecurrentesModal(true)} style={{background:C.amber+"22",border:`1px solid ${C.amber}44`,borderRadius:6,padding:"4px 12px",cursor:"pointer",color:C.amber,fontSize:11,fontWeight:600}}>Aplicar ahora</button>
@@ -2372,46 +2241,10 @@ function Dashboard({ session }) {
         )}
 
         {/* ALERTAS DUPLICADOS */}
-        {viewMode==="month"&&<DupAlert gastosDuplicados={gastosDuplicados} fmtH={fmtH} currency={currency} tc={tc} cats={cats} delGasto={delGasto} C={C}/>}
-
-        {/* BÚSQUEDA RÁPIDA DASHBOARD */}
-        {tab==="dashboard"&&<div style={{marginBottom:12}}>
-          <div style={{position:"relative"}}>
-            <input
-              style={{...inp,paddingLeft:34,fontSize:12}}
-              placeholder="🔍 Buscar gasto rápido en el dashboard..."
-              value={dashSearch}
-              onChange={e=>setDashSearch(e.target.value)}
-            />
-            {dashSearch&&<button onClick={()=>setDashSearch("")} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:16}}>×</button>}
-          </div>
-          {dashSearch&&(()=>{
-            const dl=dashSearch.toLowerCase();
-            const matches=monthGastos.filter(g=>
-              (g.descripcion||"").toLowerCase().includes(dl)||
-              (g.sub_label||"").toLowerCase().includes(dl)||
-              (g.cat_label||"").toLowerCase().includes(dl)||
-              String(g.monto).includes(dl)
-            ).slice(0,8);
-            if(!matches.length) return<div style={{fontSize:12,color:C.t3,padding:"8px 12px"}}>Sin resultados para "{dashSearch}"</div>;
-            return<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:10,marginTop:4,overflow:"hidden"}}>
-              {matches.map(g=>{
-                const cat=cats.find(c=>c.id===g.cat);
-                return<div key={g.id} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:`1px solid ${C.bd}`,fontSize:12}}>
-                  <div style={{width:24,height:24,borderRadius:6,background:(cat?.color||C.blue)+"22",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
-                    <Ic id={g.sub_icon||cat?.icon||"cart"} size={11} color={cat?.color||C.blue}/>
-                  </div>
-                  <span style={{flex:1,color:C.t2}}>{g.sub_label||g.sub} {g.descripcion?<span style={{color:C.t3}}>· {g.descripcion}</span>:null}</span>
-                  <span style={{fontSize:11,color:C.t3}}>{g.fecha}</span>
-                  <span style={{fontWeight:600,color:cat?.color||C.blue}}>{fmtH(g.monto,currency,tc)}</span>
-                </div>;
-              })}
-            </div>;
-          })()}
-        </div>}
+        {enMovimientos&&viewMode==="month"&&<DupAlert gastosDuplicados={gastosDuplicados} fmtH={fmtH} currency={currency} tc={tc} cats={cats} delGasto={delGasto} C={C}/>}
 
         {/* ALERTS — acordeón colapsable */}
-        {viewMode==="month"&&(budAlerts.length>0||hormiga.length>0)&&(()=>{
+        {(enMovimientos||tab==="presupuesto")&&viewMode==="month"&&(budAlerts.length>0||hormiga.length>0)&&(()=>{
           const visibleBudOver=budAlerts.filter(a=>!dismissedAlerts.has("bud_"+a.key));
           const visibleHormiga=hormiga.filter(h=>!dismissedAlerts.has("hrm_"+h.catId+h.subId));
           if(!visibleBudOver.length&&!visibleHormiga.length)return null;
@@ -2438,33 +2271,43 @@ function Dashboard({ session }) {
 
         {/* DASHBOARD */}
         {tab==="dashboard"&&<>
-          {(()=>{
-            // Semáforo financiero: basado en disponible real vs ingresos
-            const pctDisp=totI>0?Math.round((dispGastarConRollover/totI)*100):0;
-            const semDisp=dispGastarConRollover<0?"red":pctDisp<10?"amber":"green";
-            const pctGastos=totI>0?Math.min(Math.round((totG/totI)*100),100):0;
-            const colorGastos=pctGastos>100?C.red:pctGastos>85?C.amber:C.red;
-            return<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10,marginBottom:hayInversiones?10:18}}>
-              <MCard label="Ingresos" value={fmtH(totI,currency,tc)} color={C.green} icon="trend" sub={periodoLabel}/>
-              <MCard label="Gastos" value={fmtH(totG,currency,tc)} color={colorGastos} icon="cart" sub={`${ad.length} transacciones`} progress={totG} progressMax={totI}/>
-              <MCard label="Invertido" value={fmtH(totInvARS,currency,tc)} color={C.purple} icon="briefcase" sub={hayInversiones?"Alocado · no disponible":"Sin inversiones este período"} progress={totInvARS} progressMax={totI}/>
-              <MCard label="Disponible real" value={fmtH(dispGastarConRollover,currency,tc)} color={dispGastarConRollover>=0?C.blue:C.red} icon="dollar" semaforo={semDisp} sub={viewMode==="month"&&saldoRollover>0?"Incluye arrastre de "+MONTHS[selMonth===0?11:selMonth-1]:(dispGastarConRollover>=0?"Lo que realmente te sobra":"Gastaste más de lo que ingresó")}/>
+          <ResumenPeriodo C={C} f={n=>fmtH(n,currency,tc)} disponible={dispGastarConRollover} ingresos={totI} gastos={totG} invertido={totInvARS}
+            sobrante={viewMode==="month"?saldoRollover:0} mesAnterior={mesAnteriorLargo} cantidad={ad.length} periodo={periodoLabel}/>
+        {/* BÚSQUEDA RÁPIDA DASHBOARD */}
+        <div style={{marginBottom:14}}>
+          <div style={{position:"relative"}}>
+            <input
+              style={{...inp,background:C.bg2,padding:"10px 14px"}}
+              aria-label="Buscar gasto" placeholder="Buscar un gasto de este mes..."
+              value={dashSearch}
+              onChange={e=>setDashSearch(e.target.value)}
+            />
+            {dashSearch&&<button onClick={()=>setDashSearch("")} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:16}}>×</button>}
+          </div>
+          {dashSearch&&(()=>{
+            const dl=dashSearch.toLowerCase();
+            const matches=monthGastos.filter(g=>
+              (g.descripcion||"").toLowerCase().includes(dl)||
+              (g.sub_label||"").toLowerCase().includes(dl)||
+              (g.cat_label||"").toLowerCase().includes(dl)||
+              String(g.monto).includes(dl)
+            ).slice(0,8);
+            if(!matches.length) return<div style={{fontSize:12,color:C.t3,padding:"8px 12px"}}>No encontré gastos con "{dashSearch}"</div>;
+            return<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:10,marginTop:4,overflow:"hidden"}}>
+              {matches.map(g=>{
+                const cat=cats.find(c=>c.id===g.cat);
+                return<div key={g.id} style={{display:"flex",alignItems:"center",gap:10,padding:"9px 14px",borderBottom:`1px solid ${C.bd}`,fontSize:12}}>
+                  <div style={{width:24,height:24,borderRadius:6,background:(cat?.color||C.blue)+"22",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
+                    <Ic id={g.sub_icon||cat?.icon||"cart"} size={11} color={cat?.color||C.blue}/>
+                  </div>
+                  <span style={{flex:1,color:C.t2}}>{g.sub_label||g.sub} {g.descripcion?<span style={{color:C.t3}}>· {g.descripcion}</span>:null}</span>
+                  <span style={{fontSize:11,color:C.t3}}>{g.fecha}</span>
+                  <span style={{fontWeight:600,color:cat?.color||C.blue}}>{fmtH(g.monto,currency,tc)}</span>
+                </div>;
+              })}
             </div>;
           })()}
-          {/* ROLLOVER: arrastre del disponible real del mes anterior */}
-          {viewMode==="month"&&saldoRollover>0&&<div style={{background:C.green+"10",border:"1px solid "+C.green+"33",borderRadius:10,padding:"10px 16px",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
-            <div style={{display:"flex",alignItems:"center",gap:8}}>
-              <div style={{width:28,height:28,borderRadius:7,background:C.green+"22",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic id="archive" size={13} color={C.green}/></div>
-              <div>
-                <div style={{fontSize:12,fontWeight:600,color:C.t}}>↩ Arrastre de {MONTHS[selMonth===0?11:selMonth-1]} {selMonth===0?selYear-1:selYear}</div>
-                <div style={{fontSize:11,color:C.t3,marginTop:1}}>Disponible real del mes anterior que no gastaste</div>
-              </div>
-            </div>
-            <div style={{textAlign:"right"}}>
-              <div style={{fontSize:16,fontWeight:700,color:C.green}}>+{fmtH(saldoRollover,currency,tc)}</div>
-              <div style={{fontSize:11,color:C.t3}}>Disponible total este mes: <b style={{color:dispGastarConRollover>=0?C.green:C.red}}>{fmtH(dispGastarConRollover,currency,tc)}</b></div>
-            </div>
-          </div>}
+        </div>
 
           {/* ── #7 COMPARATIVA VS INFLACIÓN ────────────────────────────── */}
           {comparativaInflacion&&<div style={{background:comparativaInflacion.superaInflacion?C.red+"0D":C.green+"0D",border:`1px solid ${comparativaInflacion.superaInflacion?C.red:C.green}33`,borderRadius:12,padding:"12px 16px",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:10}}>
@@ -2491,28 +2334,6 @@ function Dashboard({ session }) {
               </div>
             </div>
           </div>}
-          {/* BARRA RESUMEN REAL */}
-          {hayInversiones&&viewMode==="month"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,padding:"12px 18px",marginBottom:16,display:"flex",gap:16,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
-            <div style={{textAlign:"center",flexShrink:0}}>
-              <div style={{fontSize:10,color:C.t3,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:3}}>Tasa de inversión</div>
-              <div style={{fontSize:22,fontWeight:700,color:savRateReal>=0?C.purple:C.red}}>{savRateReal}%</div>
-              <div style={{fontSize:10,color:C.t3}}>inversiones ÷ ingresos</div>
-            </div>
-            <div style={{flex:"1 1 200px",minWidth:160}}>
-              <div style={{display:"flex",height:12,borderRadius:8,overflow:"hidden",gap:1}}>
-                {totI>0&&<>
-                  <div title={`Gastos: ${Math.round((totG/totI)*100)}%`} style={{width:`${Math.min(Math.round((totG/totI)*100),100)}%`,background:C.red,transition:"width .4s"}}/>
-                  <div title={`Inversiones: ${Math.round((totInvARS/totI)*100)}%`} style={{width:`${Math.min(Math.round((totInvARS/totI)*100),100)}%`,background:C.purple,transition:"width .4s"}}/>
-                  <div title={`Disponible: ${Math.max(0,Math.round((dispGastar/totI)*100))}%`} style={{flex:1,background:C.blue+"55",borderRadius:"0 8px 8px 0"}}/>
-                </>}
-              </div>
-              <div style={{display:"flex",gap:12,marginTop:6,fontSize:10,color:C.t3}}>
-                <span><span style={{display:"inline-block",width:8,height:8,background:C.red,borderRadius:2,marginRight:3}}/>Gastos {totI>0?Math.round((totG/totI)*100):0}%</span>
-                <span><span style={{display:"inline-block",width:8,height:8,background:C.purple,borderRadius:2,marginRight:3}}/>Inversiones {totI>0?Math.round((totInvARS/totI)*100):0}%</span>
-                <span><span style={{display:"inline-block",width:8,height:8,background:C.blue,borderRadius:2,marginRight:3}}/>Libre {Math.max(0,totI>0?Math.round((dispGastar/totI)*100):0)}%</span>
-              </div>
-            </div>
-          </div>}
           {/* PODER ADQUISITIVO PERDIDO */}
           {poderAdquisitivo&&<div style={{background:C.bg2,border:`1px solid ${C.amber}33`,borderRadius:12,padding:"12px 18px",marginBottom:16,display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
             <div style={{display:"flex",alignItems:"center",gap:10}}>
@@ -2526,10 +2347,6 @@ function Dashboard({ session }) {
               <div style={{fontSize:14,fontWeight:600,color:C.amber}}>+{fmtH(poderAdquisitivo.perdida,currency,tc)}</div>
               <div style={{fontSize:10,color:C.t3}}>diferencia en pesos actuales</div>
             </div>
-          </div>}
-          {!inflData&&viewMode==="month"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:10,padding:"10px 14px",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
-            <span style={{fontSize:11,color:C.t3}}>💡 Activá el IPC para ver el poder adquisitivo perdido</span>
-            <button onClick={fetchInflacion} style={{background:C.amber+"22",border:`1px solid ${C.amber}44`,borderRadius:6,padding:"4px 10px",cursor:"pointer",color:C.amber,fontSize:11}}>{inflLoading?"...":"Cargar IPC"}</button>
           </div>}
           {/* ✅ NUEVO: mini-gráfico nominal vs real — aparece si hay datos de inflación */}
           {inflData&&viewMode==="year"&&(()=>{
@@ -2556,8 +2373,8 @@ function Dashboard({ session }) {
                 <div style={{fontSize:11,fontWeight:600,color:C.t}}>Gastos nominales vs pesos de hoy · {selYear}</div>
                 <button onClick={()=>setTab("inflación")} style={{background:C.green+"22",border:`1px solid ${C.green}44`,borderRadius:6,padding:"3px 8px",cursor:"pointer",color:C.green,fontSize:10}}>Ver análisis completo →</button>
               </div>
-              <svg viewBox={`0 0 ${W} ${H}`} style={{width:"100%",maxHeight:160,display:"block"}} xmlns="http://www.w3.org/2000/svg">
-                {[0,0.5,1].map((f,i)=>{const v=Math.round(maxV*f);const y=PT+cH*(1-f);return<g key={i}><line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/><text x={PL-4} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v}</text></g>;})}
+              <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={{width:"100%",maxHeight:160,display:"block"}} xmlns="http://www.w3.org/2000/svg">
+                {[0,0.5,1].map((f,i)=>{const v=Math.round(maxV*f);const y=PT+cH*(1-f);return<g key={i}><line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/><text x={PL-4} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v}</text></g>;})}
                 {mesesDash.map((d,i)=>{
                   const slotX=PL+i*slotW;
                   const cx=slotX+slotW/2;
@@ -2590,28 +2407,20 @@ function Dashboard({ session }) {
           })()}
           {/* Si no hay inflData cargada todavía, mostrar botón para activar */}
           {!inflData&&viewMode==="year"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,padding:"12px 16px",marginBottom:16,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
-            <span style={{fontSize:12,color:C.t3}}>📈 Activá el gráfico de <b style={{color:C.t2}}>gastos vs inflación</b> para este año</span>
+            <span style={{fontSize:12,color:C.t3}}>Activá el gráfico de <b style={{color:C.t2}}>gastos vs inflación</b> para este año</span>
             <button onClick={()=>{fetchInflacion();}} style={{background:C.green+"22",border:`1px solid ${C.green}44`,borderRadius:7,padding:"5px 12px",cursor:"pointer",color:C.green,fontSize:12}}>{inflLoading?"Cargando...":"Cargar IPC"}</button>
           </div>}
           <div style={{display:"flex",gap:12,flexWrap:"wrap",marginBottom:16}}>
-            {/* Donut distribución */}
-            <div style={{background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"20px 22px",display:"flex",gap:20,alignItems:"center",flex:"2 1 300px",boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
-              <div style={{flexShrink:0}}><Donut data={donutData} size={140}/></div>
-              <div style={{flex:1}}>
-                <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:14}}>Distribución de gastos</div>
-                {donutData.length===0&&<div style={{fontSize:12,color:C.t3}}>Sin datos este período</div>}
-                {donutData.map(d=>{const pct=totG>0?Math.round((d.val/totG)*100):0;return<div key={d.label} style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:8,alignItems:"center"}}>
-                  <span style={{display:"flex",alignItems:"center",gap:7}}>
-                    <span style={{width:10,height:10,borderRadius:3,background:d.color,flexShrink:0,display:"inline-block",boxShadow:`0 0 6px ${d.color}66`}}/>
-                    <span style={{color:C.t2}}>{d.label}</span>
-                  </span>
-                  <span style={{color:d.color,fontWeight:600,fontSize:12}}>{pct}%</span>
-                </div>;})}
+            <section className="tarjeta" style={{padding:"18px 14px",flex:"2 1 330px",minWidth:0}}>
+              <h2 className="titulo-tarjeta" style={{padding:"0 8px 12px"}}>En qué gastaste</h2>
+              <div style={{display:"flex",gap:18,flexWrap:"wrap",justifyContent:"center"}}>
+                {totG>0&&<Donut data={donutData} size={168} centro={fmtH(totG,currency,tc)}/>}
+                <div style={{flex:"1 1 270px",minWidth:0}}><CategoriasPlegables C={C} Ic={Ic} f={n=>fmtH(n,currency,tc)} categorias={categoriasDelPeriodo} total={totG}/></div>
               </div>
-            </div>
+            </section>
             {/* Medios de pago */}
-            <div style={{background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"20px 22px",flex:"1 1 220px",boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
-              <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:14}}>Medios de pago</div>
+            <div className="tarjeta" style={{padding:"18px 22px",flex:"1 1 260px"}}>
+              <h2 className="titulo-tarjeta" style={{marginBottom:16}}>Cómo pagaste</h2>
               {mediosTodos.filter(m=>byMedio[m.id]>0).sort((a,b)=>byMedio[b.id]-byMedio[a.id]).map(m=>{
                 const pct=totG>0?Math.round((byMedio[m.id]/totG)*100):0;
                 return<div key={m.id} style={{marginBottom:12}}>
@@ -2623,7 +2432,7 @@ function Dashboard({ session }) {
                     <span style={{color:C.t2,fontWeight:500}}>{fmtH(byMedio[m.id],currency,tc)} <span style={{color:C.t3,fontSize:10}}>{pct}%</span></span>
                   </div>
                   <div style={{height:5,borderRadius:4,background:C.bg4,overflow:"hidden"}}>
-                    <div style={{height:"100%",borderRadius:4,background:`linear-gradient(90deg,${m.color}88,${m.color})`,width:`${pct}%`,transition:"width .5s ease"}}/>
+                    <div style={{height:"100%",borderRadius:4,background:m.color,width:`${pct}%`,transition:"width .5s ease"}}/>
                   </div>
                 </div>;
               })}
@@ -2637,6 +2446,10 @@ function Dashboard({ session }) {
               {mediosTodos.every(m=>!byMedio[m.id])&&!(byMedio["otros"]>0)&&<div style={{fontSize:12,color:C.t3}}>Sin datos</div>}
             </div>
           </div>
+          {!inflData&&viewMode==="month"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:10,padding:"10px 14px",marginBottom:14,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
+            <span style={{fontSize:11,color:C.t3}}>Compará tus gastos con la inflación</span>
+            <button onClick={fetchInflacion} style={{background:C.amber+"22",border:`1px solid ${C.amber}44`,borderRadius:6,padding:"4px 10px",cursor:"pointer",color:C.amber,fontSize:11}}>{inflLoading?"...":"Comparar"}</button>
+          </div>}
           {viewMode==="year"&&<div style={{background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"20px 22px",marginBottom:16,boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
             <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:16}}>Evolución {selYear}</div>
             <div style={{display:"flex",alignItems:"flex-end",gap:3,height:110}}>
@@ -2658,71 +2471,32 @@ function Dashboard({ session }) {
               <span><span style={{display:"inline-block",width:8,height:8,background:C.green,borderRadius:2,marginRight:4}}/>Ingresos</span>
               <span><span style={{display:"inline-block",width:8,height:8,background:C.red,borderRadius:2,marginRight:4}}/>Gastos</span>
               <span><span style={{display:"inline-block",width:8,height:8,background:C.purple,borderRadius:2,marginRight:4}}/>Inversiones</span>
-              <span style={{marginLeft:"auto",color:C.t3,fontSize:10}}>Click en un mes para ver detalle</span>
+              <span style={{marginLeft:"auto",color:C.t3,fontSize:10}}>Tocá un mes para ver detalle</span>
             </div>
           </div>}
-          <div style={{background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"20px 22px",boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
-              <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em"}}>Gastos por categoría</div>
-              <div style={{fontSize:11,color:C.t3}}>{fmtH(totG,currency,tc)} total</div>
-            </div>
-            {totG===0&&<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"20px 0"}}>Sin gastos este período</div>}
-            {[...cats]
-              .map(c=>({...c,total:byCat[c.id]||0}))
-              .filter(c=>c.total>0)
-              .sort((a,b)=>b.total-a.total)
-              .map((c,ci)=>{
-                const pct=totG>0?Math.round((c.total/totG)*100):0;
-                const subs=[...c.items]
-                  .map(s=>({...s,val:bySub[`${c.id}|${s.id}`]||0}))
-                  .filter(s=>s.val>0)
-                  .sort((a,b)=>b.val-a.val);
-                return<div key={c.id} style={{marginBottom:ci<cats.length-1?14:0}}>
-                  {/* Categoría row */}
-                  <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:6}}>
-                    <span style={{fontSize:11,fontWeight:700,color:C.t3,width:18,textAlign:"right",flexShrink:0}}>{ci+1}</span>
-                    <span style={{width:28,height:28,borderRadius:8,background:c.color+"18",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic id={c.icon} size={13} color={c.color}/></span>
-                    <span style={{flex:1,fontWeight:600,fontSize:13,color:C.t}}>{c.label}</span>
-                    <span style={{fontWeight:700,color:c.color,fontSize:13}}>{fmtH(c.total,currency,tc)}</span>
-                    <span style={{fontSize:11,color:C.t3,minWidth:32,textAlign:"right"}}>{pct}%</span>
-                  </div>
-                  {/* Barra categoría */}
-                  <div style={{marginLeft:56,marginBottom:subs.length?8:0}}>
-                    <div style={{height:5,borderRadius:4,background:C.bg4,overflow:"hidden"}}>
-                      <div style={{height:"100%",borderRadius:4,background:`linear-gradient(90deg,${c.color}66,${c.color})`,width:`${pct}%`,transition:"width .5s ease"}}/>
-                    </div>
-                  </div>
-                  {/* Subcategorías */}
-                  {subs.map(s=>{
-                    const spct=c.total>0?Math.round((s.val/c.total)*100):0;
-                    return<div key={s.id} style={{display:"flex",alignItems:"center",gap:8,marginLeft:56,marginBottom:4}}>
-                      <span style={{width:20,height:20,borderRadius:5,background:c.color+"12",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic id={s.icon} size={10} color={c.color}/></span>
-                      <span style={{flex:1,fontSize:11,color:C.t2}}>{s.label}</span>
-                      <span style={{fontSize:11,fontWeight:500,color:C.t}}>{fmtH(s.val,currency,tc)}</span>
-                      <span style={{fontSize:10,color:C.t3,minWidth:28,textAlign:"right"}}>{spct}%</span>
-                    </div>;
-                  })}
-                </div>;
-              })}
-          </div>
         </>}
 
         {/* GASTOS */}
         {tab==="gastos"&&<>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16,flexWrap:"wrap",gap:8}}>
-            <div style={{fontSize:14,fontWeight:500}}>Gastos — {periodoLabel} <span style={{fontSize:12,color:C.red,marginLeft:8}}>{fmtH(totG,currency,tc)}</span></div>
+            <div>
+              <h2 style={{fontSize:13,fontWeight:500,color:C.t2}}>Gastos · {periodoLabel}</h2>
+              <div className="numero" style={{fontSize:24,fontWeight:700,letterSpacing:"-.02em"}}>{fmtH(totG,currency,tc)}</div>
+            </div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-              <Btn small onClick={exportarCSV}>⬇ CSV</Btn>
-              <Btn small onClick={exportarXLSX}>⬇ XLSX</Btn>
-              <Btn small onClick={()=>setResumenModal(true)}>💳 Importar resumen PDF</Btn>
-              <Btn small onClick={()=>setCsvModal(true)}>⬆ Importar CSV</Btn>
-              <Btn small onClick={()=>setRecurrentesModal(true)}>↻ Recurrentes</Btn>
-              <Btn primary onClick={()=>setShowForm(!showForm)}>+ Nuevo gasto</Btn>
+              <button type="button" className="boton-suave" onClick={()=>setResumenModal(true)}>Importar resumen PDF</button>
+              <Menu C={C} etiqueta="Más" titulo="Más acciones de gastos" items={[
+                {label:"Gastos recurrentes",onClick:()=>setRecurrentesModal(true)},
+                {label:"Importar CSV del banco",onClick:()=>setCsvModal(true)},
+                {label:"Descargar Excel",onClick:exportarXLSX},
+                {label:"Descargar CSV",onClick:exportarCSV},
+              ]}/>
+              <button type="button" className="boton-nuevo" onClick={()=>setShowForm(!showForm)}>Nuevo gasto</button>
             </div>
           </div>
           {/* BARRA DE FILTROS */}
-          <div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:10,padding:"10px 14px",marginBottom:14,display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
-            <input style={{...inp,flex:"2 1 160px",padding:"6px 10px",fontSize:12}} placeholder="🔍 Buscar descripción..." value={filtroDesc} onChange={e=>setFiltroDesc(e.target.value)}/>
+          <div className="filtros">
+            <input style={{...inp,flex:"2 1 160px",padding:"6px 10px",fontSize:12}} aria-label="Buscar gasto" placeholder="Buscar..." value={filtroDesc} onChange={e=>setFiltroDesc(e.target.value)}/>
             <select style={{...sel,flex:"1 1 130px",padding:"6px 8px",fontSize:12}} value={filtroCat} onChange={e=>setFiltroCat(e.target.value)}>
               <option value="todas">Todas las categorías</option>
               {cats.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
@@ -2731,8 +2505,8 @@ function Dashboard({ session }) {
               <option value="todos">Todos los medios</option>
               {mediosTodos.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
             </select>
-            <input style={{...inp,width:100,padding:"6px 8px",fontSize:12}} type="number" placeholder="Min $" value={filtroMontoMin} onChange={e=>setFiltroMontoMin(e.target.value)}/>
-            <input style={{...inp,width:100,padding:"6px 8px",fontSize:12}} type="number" placeholder="Max $" value={filtroMontoMax} onChange={e=>setFiltroMontoMax(e.target.value)}/>
+            <input style={{...inp,width:100,padding:"6px 8px",fontSize:12}} type="number" aria-label="Monto mínimo" placeholder="Desde $" value={filtroMontoMin} onChange={e=>setFiltroMontoMin(e.target.value)}/>
+            <input style={{...inp,width:100,padding:"6px 8px",fontSize:12}} type="number" aria-label="Monto máximo" placeholder="Hasta $" value={filtroMontoMax} onChange={e=>setFiltroMontoMax(e.target.value)}/>
             {(filtroDesc||filtroCat!=="todas"||filtroMedio!=="todos"||filtroMontoMin||filtroMontoMax)&&
               <button onClick={()=>{setFiltroDesc("");setFiltroCat("todas");setFiltroMedio("todos");setFiltroMontoMin("");setFiltroMontoMax("");}} style={{background:C.red+"22",border:`1px solid ${C.red}44`,borderRadius:7,padding:"6px 10px",cursor:"pointer",color:C.red,fontSize:11,whiteSpace:"nowrap"}}>✕ Limpiar</button>}
           </div>
@@ -2763,11 +2537,11 @@ function Dashboard({ session }) {
                     </div>
                     <label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer",fontSize:12,color:C.t2}}>
                       <input type="checkbox" checked={cuotasUSD} onChange={e=>setCuotasUSD(e.target.checked)} style={{accentColor:C.amber}}/>
-                      <span style={{color:cuotasUSD?C.amber:C.t2}}>Cuota en USD (TC variable)</span>
+                      <span style={{color:cuotasUSD?C.amber:C.t2}}>Cuota en dólares (cambia con la cotización)</span>
                     </label>
                     {form.monto&&parseFloat(form.monto)>0&&<span style={{fontSize:11,color:C.t3}}>
                       {cuotasUSD
-                        ? `≈ USD ${(parseFloat(form.monto)/cuotasN).toFixed(0)}/mes × ${cuotasN} meses (a TC actual)`
+                        ? `≈ USD ${(parseFloat(form.monto)/cuotasN).toFixed(0)}/mes × ${cuotasN} meses (al dólar de hoy)`
                         : `${fmtH(Math.round(parseFloat(form.monto)/cuotasN),currency,tc)}/mes × ${cuotasN} meses`}
                     </span>}
                   </>}
@@ -2780,7 +2554,7 @@ function Dashboard({ session }) {
                   </Btn>
                   <Btn onClick={()=>{setShowForm(false);setCuotasMode(false);}}>Cancelar</Btn>
                 </div>
-                <span style={{fontSize:11,color:C.t3}}>TC al guardar: <b style={{color:C.t2}}>${tc.toLocaleString("es-AR")}</b></span>
+                <span style={{fontSize:11,color:C.t3}}>Dólar al guardar: <b style={{color:C.t2}}>${tc.toLocaleString("es-AR")}</b></span>
               </div>
             </div>
           )}
@@ -2798,88 +2572,9 @@ function Dashboard({ session }) {
             const hayFiltro=filtroDesc||filtroCat!=="todas"||filtroMedio!=="todos"||filtroMontoMin||filtroMontoMax;
             if(hayFiltro&&gastosFiltered.length===0)return<div style={{fontSize:13,color:C.t3,padding:"20px 0",textAlign:"center"}}>Sin resultados para los filtros aplicados.</div>;
             const gastosAgrupados=cats.map(cat=>({cat,items:gastosFiltered.filter(x=>x.cat===cat.id)})).filter(x=>x.items.length>0);
-            return gastosAgrupados.map(({cat,items})=>{
-              const total=items.reduce((s,x)=>s+Number(x.monto),0);
-              return<div key={cat.id} style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,marginBottom:10,overflow:"hidden"}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 16px",borderBottom:`1px solid ${C.bd}`,background:cat.color+"0D"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:8}}><div style={{width:28,height:28,borderRadius:7,background:cat.color+"22",display:"flex",alignItems:"center",justifyContent:"center"}}><Ic id={cat.icon} size={14} color={cat.color}/></div><span style={{fontWeight:500,fontSize:13}}>{cat.label}</span></div>
-                  <span style={{fontWeight:600,color:cat.color,fontSize:13}}>{fmtH(total,currency,tc)}</span>
-                </div>
-                <div style={{overflowX:"auto"}}>
-                <table style={{width:"100%",borderCollapse:"collapse",minWidth:480}}>
-                  <thead><tr style={{borderBottom:`1px solid ${C.bd}`}}>
-                    {["Subcategoría","Medio",viewMode==="year"?"Mes":"Descripción","Fecha","Monto",""].map((h,i)=>(
-                      <th key={i} style={{padding:"8px 12px",textAlign:i>=4?"right":"left",fontSize:11,fontWeight:400,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em",whiteSpace:"nowrap"}}>{h}</th>
-                    ))}
-                  </tr></thead>
-                  <tbody>{items.map(g=>{
-                    const mp=mediosTodos.find(m=>m.id===(g.medio_pago||"efectivo"))||mediosTodos[0];
-                    return<tr key={g.id} style={{borderBottom:`1px solid ${C.bd}`}}>
-                      <td style={{padding:"8px 12px",maxWidth:140}}>
-                        <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>
-                          <Pill color={cat.color} icon={g.sub_icon} label={g.sub_label||g.sub}/>
-                          {g.cuota_total&&<span style={{fontSize:10,color:C.purple,background:C.purple+"18",borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap"}}>c{g.cuota_num}/{g.cuota_total}</span>}
-                          {g.recurrente_id&&<span style={{fontSize:10,color:C.blue,background:C.blue+"18",borderRadius:4,padding:"1px 5px"}}>↻</span>}
-                        </div>
-                      </td>
-                      <td style={{padding:"8px 12px",whiteSpace:"nowrap"}}>{mp?<Pill color={mp.color} label={mp.label}/>:<span style={{color:C.t3,fontSize:11}}>—</span>}</td>
-                      <td style={{padding:"8px 12px",color:C.t2,fontSize:11,maxWidth:120,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{viewMode==="year"&&g._m!==undefined?MONTHS[g._m]:(g.descripcion||"—")}</td>
-                      <td style={{padding:"8px 12px",color:C.t3,fontSize:11,whiteSpace:"nowrap"}}>
-                        <div>{g.fecha}</div>
-                        {g.tc_at_time&&<div style={{fontSize:10,color:C.t3}}>TC ${g.tc_at_time.toLocaleString("es-AR")}</div>}
-                      </td>
-                      <td style={{padding:"8px 12px",textAlign:"right",fontWeight:600,whiteSpace:"nowrap",color:cat.color}}>{hideAmounts?"••••":`-${fmtTx(g.monto,currency,tc,g.tc_at_time)}`}</td>
-                      <td style={{padding:"8px 12px",textAlign:"right"}}>
-                        {viewMode==="month"&&<div style={{display:"flex",gap:4,justifyContent:"flex-end"}}>
-                          <button onClick={()=>{setInlineEditId(g.id);setInlineEditData({monto:String(g.monto),cat:g.cat,sub:g.sub,descripcion:g.descripcion||""});}} title="Edición rápida" style={{background:C.green+"18",border:`1px solid ${C.green}33`,borderRadius:6,cursor:"pointer",color:C.green,fontSize:11,padding:"3px 8px"}}>✎</button>
-                          <button onClick={()=>openEditGasto(g)} title="Editar completo" style={{background:C.blue+"18",border:`1px solid ${C.blue}33`,borderRadius:6,cursor:"pointer",color:C.blue,fontSize:11,padding:"3px 8px"}}>⊞</button>
-                          <button onClick={()=>delGasto(g.id)} title="Eliminar" style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:16}}>×</button>
-                        </div>}
-                      </td>
-                    </tr>
-                    {/* EDICIÓN INLINE */}
-                    {inlineEditId===g.id&&<tr style={{background:C.bg3}}>
-                      <td colSpan={6} style={{padding:"10px 12px"}}>
-                        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                          <input type="text" inputMode="decimal" placeholder="Monto"
-                            style={{...inp,width:110,padding:"5px 8px",fontSize:12}}
-                            value={inlineEditData.monto}
-                            onChange={e=>setInlineEditData(d=>({...d,monto:e.target.value}))}
-                            autoFocus
-                          />
-                          <select style={{...sel,padding:"5px 8px",fontSize:12,width:130}}
-                            value={inlineEditData.cat}
-                            onChange={e=>{const c=cats.find(x=>x.id===e.target.value);setInlineEditData(d=>({...d,cat:e.target.value,sub:c?.items[0]?.id||""}));}}
-                          >
-                            {cats.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
-                          </select>
-                          <select style={{...sel,padding:"5px 8px",fontSize:12,width:130}}
-                            value={inlineEditData.sub}
-                            onChange={e=>setInlineEditData(d=>({...d,sub:e.target.value}))}
-                          >
-                            {(cats.find(c=>c.id===inlineEditData.cat)?.items||[]).map(s=><option key={s.id} value={s.id}>{s.label}</option>)}
-                          </select>
-                          <input type="text" placeholder="Descripción"
-                            style={{...inp,flex:1,minWidth:100,padding:"5px 8px",fontSize:12}}
-                            value={inlineEditData.descripcion}
-                            onChange={e=>setInlineEditData(d=>({...d,descripcion:e.target.value}))}
-                          />
-                          <button onClick={()=>saveInlineEdit(g.id)} style={{background:C.green+"22",border:`1px solid ${C.green}44`,borderRadius:6,padding:"5px 12px",cursor:"pointer",color:C.green,fontSize:12,fontWeight:600}}>✓ Guardar</button>
-                          <button onClick={()=>{setInlineEditId(null);setInlineEditData({});}} style={{background:"none",border:`1px solid ${C.bd}`,borderRadius:6,padding:"5px 10px",cursor:"pointer",color:C.t3,fontSize:12}}>Cancelar</button>
-                        </div>
-                      </td>
-                    </tr>}
-                    
-                  })}</tbody>
-                  <tfoot><tr style={{background:C.bg3}}>
-                    <td colSpan={4} style={{padding:"8px 12px",fontSize:12,color:C.t2,fontWeight:500}}>Subtotal</td>
-                    <td style={{padding:"8px 12px",textAlign:"right",fontWeight:700,color:cat.color}}>-{fmtH(total,currency,tc)}</td>
-                    <td/>
-                  </tr></tfoot>
-                </table>
-                </div>
-              </div>;
-            });
+            gastosAgrupados.sort((a,b)=>b.items.reduce((t,x)=>t+Number(x.monto),0)-a.items.reduce((t,x)=>t+Number(x.monto),0));
+            return<ListaGastos C={C} Ic={Ic} grupos={gastosAgrupados} medios={mediosTodos} editable={viewMode==="month"} onEditar={openEditGasto} onBorrar={delGasto}
+              total={n=>fmtH(n,currency,tc)} monto={g=>hideAmounts?"••••":fmtTx(Number(g.monto),currency,tc,g.tc_at_time)}/>;
           })()}
           {ad.length===0&&<div style={{fontSize:13,color:C.t3,marginTop:20}}>No hay gastos para este período.</div>}
         </>}
@@ -2887,9 +2582,9 @@ function Dashboard({ session }) {
         {/* INGRESOS */}
         {tab==="ingresos"&&<>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16,flexWrap:"wrap",gap:8}}>
-            <div style={{fontSize:14,fontWeight:500}}>Ingresos & Ahorros — {periodoLabel}</div>
+            <div style={{fontSize:14,fontWeight:500}}>Ingresos y ahorros — {periodoLabel}</div>
             <div style={{display:"flex",gap:8}}>
-              <Btn small onClick={exportarIngresos}>⬇ CSV</Btn>
+              <Btn small onClick={exportarIngresos}>CSV</Btn>
               <Btn primary onClick={()=>setShowIngForm(!showIngForm)}>+ Agregar</Btn>
             </div>
           </div>
@@ -2902,7 +2597,7 @@ function Dashboard({ session }) {
               </div>
               <div style={{display:"flex",alignItems:"center",gap:12,marginTop:10,flexWrap:"wrap"}}>
                 <div style={{display:"flex",gap:8}}><Btn primary onClick={addIngreso}>Guardar</Btn><Btn onClick={()=>setShowIngForm(false)}>Cancelar</Btn></div>
-                <span style={{fontSize:11,color:C.t3}}>TC al guardar: <b style={{color:C.t2}}>${tc.toLocaleString("es-AR")}</b></span>
+                <span style={{fontSize:11,color:C.t3}}>Dólar al guardar: <b style={{color:C.t2}}>${tc.toLocaleString("es-AR")}</b></span>
               </div>
             </div>
           )}
@@ -2910,9 +2605,9 @@ function Dashboard({ session }) {
             <MCard label="Total ingresos" value={fmtH(totI,currency,tc)} color={C.green} accent={C.green}/>
             <MCard label="Total gastos" value={fmtH(totG,currency,tc)} color={C.red} accent={C.red}/>
             <MCard label="Invertido" value={fmtH(totInvARS,currency,tc)} color={C.purple} accent={C.purple}/>
-            <MCard label="Disponible real" value={fmtH(dispGastarConRollover,currency,tc)} color={dispGastarConRollover>=0?C.blue:C.red} sub={viewMode==="month"&&saldoRollover>0?"Con arrastre de "+MONTHS[selMonth===0?11:selMonth-1]:undefined}/>
-            <MCard label="Tasa inversión" value={`${savRateReal}%`} color={savRateReal>=10?C.purple:C.blue}/>
-            {viewMode==="month"&&saldoRollover>0&&<MCard label={"↩ Arrastre "+MONTHS[selMonth===0?11:selMonth-1]} value={fmtH(saldoRollover,currency,tc)} color={C.green} icon="archive" sub="Disponible real del mes anterior"/>}
+            <MCard label="Disponible" value={fmtH(dispGastarConRollover,currency,tc)} color={dispGastarConRollover>=0?C.blue:C.red} sub={viewMode==="month"&&saldoRollover>0?"Incluye lo que sobró de "+MONTHS[selMonth===0?11:selMonth-1]:undefined}/>
+            <MCard label="Tasa de inversión" value={`${savRateReal}%`} color={savRateReal>=10?C.purple:C.blue}/>
+            {viewMode==="month"&&saldoRollover>0&&<MCard label={"Sobrante de "+MONTHS[selMonth===0?11:selMonth-1]} value={fmtH(saldoRollover,currency,tc)} color={C.green} icon="archive" sub="Te quedó del mes anterior"/>}
           </div>
           {tiposTodos.map(({label:tipo,grupo,icon:iconTipoRaw})=>{
             const items=ai.filter(x=>x.tipo===tipo);
@@ -2937,7 +2632,7 @@ function Dashboard({ session }) {
           {/* HEADER */}
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16,flexWrap:"wrap",gap:8}}>
             <div>
-              <div style={{fontSize:14,fontWeight:500}}>💰 Inversiones & Ahorro — {MONTHS[selMonth]} {selYear}</div>
+              <div style={{fontSize:14,fontWeight:500}}>Inversiones y ahorro — {MONTHS[selMonth]} {selYear}</div>
               <div style={{fontSize:11,color:C.t3,marginTop:3}}>Separado de gastos e ingresos · No modifica tu balance mensual</div>
             </div>
             <Btn primary onClick={()=>{setInvDraft(d=>({...d,monto:"",descripcion:"",fecha:todayISO(),tipo:"deposito"}));setInvError("");setInvModal(true);}}>+ Nuevo movimiento</Btn>
@@ -2949,11 +2644,11 @@ function Dashboard({ session }) {
             return<>
               {/* Fila 1: 3 cards separadas */}
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:10,marginBottom:10}}>
-                <MCard label="💼 Fondos / Saldos" value={fmtH(totalFondosMemo,currency,tc)} color={C.blue} icon="briefcase"
-                  sub={totalFondosMemo>0?`${Object.keys(ultimosPorPlatMemo).length} plataforma${Object.keys(ultimosPorPlatMemo).length!==1?"s":" "}· último snapshot`:"Sin saldos cargados"}/>
-                <MCard label="📊 Activos individuales" value={fmtH(totalActivosMemo,currency,tc)} color={C.purple} icon="activity"
+                <MCard label="Fondos / Saldos" value={fmtH(totalFondosMemo,currency,tc)} color={C.blue} icon="briefcase"
+                  sub={totalFondosMemo>0?`${Object.keys(ultimosPorPlatMemo).length} plataforma${Object.keys(ultimosPorPlatMemo).length!==1?"s":" "}· último saldo`:"Sin saldos cargados"}/>
+                <MCard label="Activos individuales" value={fmtH(totalActivosMemo,currency,tc)} color={C.purple} icon="activity"
                   sub={invActivos.length>0?`${invActivos.length} activo${invActivos.length!==1?"s":" "}· valor de mercado`:"Sin activos cargados"}/>
-                <MCard label="📈 Rendimiento activos" value={invActivos.length>0?fmtH(gananciaActivosMemo,currency,tc):"—"}
+                <MCard label="Rendimiento activos" value={invActivos.length>0?fmtH(gananciaActivosMemo,currency,tc):"—"}
                   color={gananciaActivosMemo>=0?C.green:C.red} icon="trend"
                   sub={invActivos.length>0?(gananciaActivosMemo>=0?"Ganancia sobre costo":"Pérdida sobre costo"):"Cargá activos para ver"}/>
               </div>
@@ -2994,10 +2689,10 @@ function Dashboard({ session }) {
           {/* SUB-TABS */}
           <div style={{display:"flex",background:C.bg3,borderRadius:10,padding:3,marginBottom:16,gap:2,flexWrap:"wrap"}}>
             {[
-              {id:"saldos",label:"💼 Fondos"},
-              {id:"activos",label:"📊 Activos"},
-              {id:"analisis",label:"📈 Análisis"},
-              {id:"historial",label:"📋 Historial"},
+              {id:"saldos",label:"Fondos"},
+              {id:"activos",label:"Activos"},
+              {id:"analisis",label:"Análisis"},
+              {id:"historial",label:"Historial"},
             ].map(t=>(
               <button key={t.id} onClick={()=>setInvSubTab(t.id)}
                 style={{flex:"1 1 80px",padding:"8px 4px",fontSize:12,fontWeight:500,border:"none",cursor:"pointer",borderRadius:8,
@@ -3073,7 +2768,7 @@ function Dashboard({ session }) {
             {invActivos.length===0&&<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"32px 0"}}>
               <div style={{fontSize:28,marginBottom:8}}>📊</div>
               <div>Sin activos individuales cargados.</div>
-              <div style={{fontSize:11,marginTop:4}}>Usá "+ Nuevo activo" para trackear CEDEARs, acciones, cripto, etc.</div>
+              <div style={{fontSize:11,marginTop:4}}>Usá "+ Nuevo activo" para seguir CEDEARs, acciones, cripto, etc.</div>
             </div>}
             {invActivos.map(a=>{
               const plat=platTodasPlat.find(p=>p.id===a.plataforma)||{label:a.plataforma,color:"#94A3B8",icon:"dollar"};
@@ -3110,7 +2805,7 @@ function Dashboard({ session }) {
                   <div style={{display:"flex",flexDirection:"column",gap:6,flexShrink:0}}>
                     <button onClick={()=>{setEditActivoId(a.id);setEditPrecioActual(String(a.precio_actual||a.precio_compra));setEditPrecioModal(true);}}
                       style={{background:C.purple+"22",border:`1px solid ${C.purple}44`,borderRadius:7,padding:"5px 10px",cursor:"pointer",color:C.purple,fontSize:11,whiteSpace:"nowrap"}}>
-                      {sinPrecioActual?"+ Precio actual":"↻ Actualizar precio"}
+                      {sinPrecioActual?"+ Precio actual":"Actualizar precio"}
                     </button>
                     <button onClick={()=>delActivo(a.id)} style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:11,textAlign:"center"}}>Eliminar</button>
                   </div>
@@ -3234,13 +2929,13 @@ function Dashboard({ session }) {
               {/* Evolución saldos */}
               {evolucionMeses.length>=2&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:14,padding:"18px 20px"}}>
                 <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:14}}>Evolución fondos / saldos histórico</div>
-                <svg viewBox={`0 0 ${W} ${PT+cH+PB}`} style={{width:"100%",display:"block"}}>
+                <svg className="grafico" viewBox={`0 0 ${W} ${PT+cH+PB}`} style={{width:"100%",display:"block"}}>
                   {[0,0.5,1].map((f,i)=>{
                     const y=PT+cH*(1-f);
                     const v=Math.round(maxEvol*f);
                     return<g key={i}>
                       <line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/>
-                      <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{v>=1000000?`${(v/1000000).toFixed(1)}M`:v>=1000?`${Math.round(v/1000)}K`:v}</text>
+                      <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{v>=1000000?`${(v/1000000).toFixed(1)}M`:Math.abs(v)>=1000?`${Math.round(v/1000)}K`:v}</text>
                     </g>;
                   })}
                   {(()=>{
@@ -3296,7 +2991,7 @@ function Dashboard({ session }) {
         </>}
         {tab==="cuotas"&&<CuotasFuturas gastos={gastos} medios={mediosTodos} meses={MONTHS} C={C} formato={n=>fmtH(n,currency,tc)}/>}
         {tab==="reporte"&&<>
-          <div style={{fontSize:14,fontWeight:500,marginBottom:16}}>Reporte — {viewMode==="year"?selYear:`${MONTHS[selMonth]} ${selYear}`}</div>
+          <div style={{fontSize:14,fontWeight:500,marginBottom:16}}>Resumen · {viewMode==="year"?selYear:`${MONTHS[selMonth]} ${selYear}`}</div>
           {viewMode==="year"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,overflow:"hidden",marginBottom:16}}>
             <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.bd}`,fontSize:11,fontWeight:500,color:C.t2,textTransform:"uppercase",letterSpacing:"0.05em"}}>Resumen mensual {selYear}</div>
             <div style={{overflowX:"auto"}}>
@@ -3329,7 +3024,8 @@ function Dashboard({ session }) {
           </div>}
           <div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,overflow:"hidden",marginBottom:16}}>
             <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.bd}`,fontSize:11,fontWeight:500,color:C.t2,textTransform:"uppercase",letterSpacing:"0.05em"}}>Desglose por categoría</div>
-            <div style={{overflowX:"auto"}}>
+            <div className="solo-celu" style={{padding:6}}><CategoriasPlegables C={C} Ic={Ic} f={n=>fmtH(n,currency,tc)} categorias={categoriasDelPeriodo} total={totG}/></div>
+            <div className="solo-compu" style={{overflowX:"auto"}}>
             <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:320}}>
               <thead><tr style={{borderBottom:`1px solid ${C.bd}`}}>{["Categoría","Subcategoría","Total","% total"].map((h,i)=><th key={i} style={{padding:"8px 12px",textAlign:i>=2?"right":"left",fontSize:11,fontWeight:400,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
               <tbody>
@@ -3343,7 +3039,7 @@ function Dashboard({ session }) {
           <div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,overflow:"hidden"}}>
             <div style={{padding:"12px 16px",borderBottom:`1px solid ${C.bd}`,fontSize:11,fontWeight:500,color:C.t2,textTransform:"uppercase",letterSpacing:"0.05em"}}>Gastos por medio de pago</div>
             <div style={{overflowX:"auto"}}>
-            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:260}}>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
               <thead><tr style={{borderBottom:`1px solid ${C.bd}`}}>{["Medio de pago","Total","% total"].map((h,i)=><th key={i} style={{padding:"8px 12px",textAlign:i>=1?"right":"left",fontSize:11,fontWeight:400,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em",whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
               <tbody>
                 {mediosTodos.filter(m=>byMedio[m.id]>0).sort((a,b)=>byMedio[b.id]-byMedio[a.id]).map(m=>(
@@ -3364,18 +3060,18 @@ function Dashboard({ session }) {
         {/* CATEGORÍAS */}
         {tab==="categorías"&&<>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
-            <div style={{fontSize:14,fontWeight:500}}>Categorías &amp; Subcategorías</div>
+            <div style={{fontSize:14,fontWeight:500}}>Categorías y subcategorías</div>
             <Btn primary onClick={()=>{setCatDraft({label:"",color:COLORS[0],icon:"pkg"});setCatModal("new-cat");}}>+ Nueva categoría</Btn>
           </div>
           {cats.map(cat=>(
             <div key={cat.id} style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,marginBottom:12,overflow:"hidden"}}>
-              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"14px 18px",background:cat.color+"0D",borderBottom:`1px solid ${C.bd}`}}>
+              <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10,padding:"14px 18px",borderBottom:`1px solid ${C.bd}`}}>
                 <div style={{display:"flex",alignItems:"center",gap:10}}>
                   <div style={{width:36,height:36,borderRadius:9,background:cat.color+"22",display:"flex",alignItems:"center",justifyContent:"center",border:`1px solid ${cat.color}44`}}><Ic id={cat.icon} size={17} color={cat.color}/></div>
-                  <div><div style={{fontWeight:600,fontSize:13}}>{cat.label}</div><div style={{fontSize:11,color:C.t3}}>{cat.items.length} subcategorías</div></div>
+                  <div><div style={{fontWeight:600,fontSize:13}}>{cat.label}</div><div style={{fontSize:11,color:C.t3}}>{cat.items.length} {cat.items.length===1?"subcategoría":"subcategorías"}</div></div>
                 </div>
                 <div style={{display:"flex",gap:6}}>
-                  <Btn small onClick={()=>{setEditCatId(cat.id);setSubDraft({label:"",icon:"pkg"});setCatModal("new-sub");}}>+ Sub</Btn>
+                  <Btn small onClick={()=>{setEditCatId(cat.id);setSubDraft({label:"",icon:"pkg"});setCatModal("new-sub");}}>+ Subcategoría</Btn>
                   <Btn small onClick={()=>{setEditCatId(cat.id);setCatDraft({label:cat.label,color:cat.color,icon:cat.icon});setCatModal("edit-cat");}}>Editar</Btn>
                   <Btn small danger onClick={()=>delCat(cat.id)}>Eliminar</Btn>
                 </div>
@@ -3415,7 +3111,7 @@ function Dashboard({ session }) {
               <div style={{fontSize:11,color:C.t3,marginTop:2}}>Los límites son específicos por mes · Podés copiarlos al siguiente</div>
             </div>
             <div style={{display:"flex",gap:8}}>
-              <Btn small onClick={replicarPresupuesto}>↻ Copiar a {MONTHS[selMonth===11?0:selMonth+1]}</Btn>
+              <Btn small onClick={replicarPresupuesto}>Copiar a {MONTHS[selMonth===11?0:selMonth+1]}</Btn>
               <Btn primary onClick={()=>{setBudgetDraft({...budgets});setBudgetModal(true);}}>Editar presupuestos</Btn>
             </div>
           </div>
@@ -3457,10 +3153,10 @@ function Dashboard({ session }) {
             {/* Tabla comparativa */}
             <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:8}}>Comparativo por categoría</div>
             <div style={{overflowX:"auto"}}>
-              <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:360}}>
+              <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                 <thead><tr style={{borderBottom:`1px solid ${C.bd}`}}>
                   {["Categoría","Gastado","Límite","Uso","Diferencia"].map((h,i)=>(
-                    <th key={i} style={{padding:"6px 10px",textAlign:i===0?"left":"right",fontSize:10,fontWeight:500,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em",whiteSpace:"nowrap"}}>{h}</th>
+                    <th key={i} className={i===2||i===4?"solo-compu":undefined} style={{padding:"6px 10px",textAlign:i===0?"left":"right",fontSize:10,fontWeight:500,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em",whiteSpace:"nowrap"}}>{h}</th>
                   ))}
                 </tr></thead>
                 <tbody>
@@ -3475,17 +3171,17 @@ function Dashboard({ session }) {
                       <td style={{padding:"7px 10px"}}><div style={{display:"flex",alignItems:"center",gap:7}}>
                         <span style={{width:20,height:20,borderRadius:5,background:c.color+"22",display:"inline-flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic id={c.icon} size={10} color={c.color}/></span>
                         <span style={{color:C.t,fontWeight:500}}>{c.label}</span>
-                        {!bud&&<span style={{fontSize:9,color:C.t3,background:C.bg4,padding:"1px 5px",borderRadius:4}}>sin límite</span>}
+                        {!bud&&<span className="solo-compu" style={{fontSize:9,color:C.t3,background:C.bg4,padding:"1px 5px",borderRadius:4}}>sin límite</span>}
                       </div></td>
                       <td style={{padding:"7px 10px",textAlign:"right",fontWeight:600,color:rc,whiteSpace:"nowrap"}}>{fmtH(gastado,currency,tc)}</td>
-                      <td style={{padding:"7px 10px",textAlign:"right",color:C.t2,whiteSpace:"nowrap"}}>{bud?fmtH(bud,currency,tc):"—"}</td>
+                      <td className="solo-compu" style={{padding:"7px 10px",textAlign:"right",color:C.t2,whiteSpace:"nowrap"}}>{bud?fmtH(bud,currency,tc):"—"}</td>
                       <td style={{padding:"7px 10px",textAlign:"right",whiteSpace:"nowrap"}}>
                         {pct!==null?<><span style={{color:rc,fontWeight:600}}>{pct}%</span>
                           <div style={{width:55,height:4,background:C.bg4,borderRadius:3,overflow:"hidden",marginTop:3,marginLeft:"auto"}}>
                             <div style={{height:"100%",width:`${Math.min(pct,100)}%`,background:over?C.red:warn?C.amber:C.green,borderRadius:3}}/>
                           </div></>:<span style={{color:C.t3}}>—</span>}
                       </td>
-                      <td style={{padding:"7px 10px",textAlign:"right",fontWeight:500,color:diff===null?C.t3:diff>=0?C.green:C.red,whiteSpace:"nowrap"}}>
+                      <td className="solo-compu" style={{padding:"7px 10px",textAlign:"right",fontWeight:500,color:diff===null?C.t3:diff>=0?C.green:C.red,whiteSpace:"nowrap"}}>
                         {diff!==null?(diff>=0?"+":"")+fmtH(Math.abs(diff),currency,tc):"—"}
                       </td>
                     </tr>;
@@ -3493,9 +3189,9 @@ function Dashboard({ session }) {
                   <tr style={{borderTop:`2px solid ${C.bd2}`,background:C.bg4}}>
                     <td style={{padding:"9px 10px",fontWeight:700,color:C.t}}>TOTAL</td>
                     <td style={{padding:"9px 10px",textAlign:"right",fontWeight:700,color:colorGlobal,whiteSpace:"nowrap"}}>{fmtH(gastadoEnCatsConBudget,currency,tc)}</td>
-                    <td style={{padding:"9px 10px",textAlign:"right",fontWeight:700,color:C.t2,whiteSpace:"nowrap"}}>{fmtH(totalPresupuestado,currency,tc)}</td>
+                    <td className="solo-compu" style={{padding:"9px 10px",textAlign:"right",fontWeight:700,color:C.t2,whiteSpace:"nowrap"}}>{fmtH(totalPresupuestado,currency,tc)}</td>
                     <td style={{padding:"9px 10px",textAlign:"right",fontWeight:700,color:colorGlobal,whiteSpace:"nowrap"}}>{pctGlobalUsado}%</td>
-                    <td style={{padding:"9px 10px",textAlign:"right",fontWeight:700,color:sobrante>=0?C.green:C.red,whiteSpace:"nowrap"}}>{sobrante>=0?"+":""}{fmtH(Math.abs(sobrante),currency,tc)}</td>
+                    <td className="solo-compu" style={{padding:"9px 10px",textAlign:"right",fontWeight:700,color:sobrante>=0?C.green:C.red,whiteSpace:"nowrap"}}>{sobrante>=0?"+":""}{fmtH(Math.abs(sobrante),currency,tc)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -3503,7 +3199,7 @@ function Dashboard({ session }) {
           </div>}
 
           {ipcAcumuladoPresupuesto!==null&&<div style={{background:C.amber+"0D",border:`1px solid ${C.amber}33`,borderRadius:9,padding:"10px 14px",marginBottom:12,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
-            <div style={{fontSize:12,color:C.t2}}>📈 Inflación acumulada desde enero {selYear}: <b style={{color:C.amber}}>{ipcAcumuladoPresupuesto}%</b></div>
+            <div style={{fontSize:12,color:C.t2}}>Inflación acumulada desde enero {selYear}: <b style={{color:C.amber}}>{ipcAcumuladoPresupuesto}%</b></div>
             <div style={{fontSize:11,color:C.t3}}>
               Un presupuesto de {fmtH(100000,"ARS",tc)} de enero equivale hoy a <b style={{color:C.amber}}>{fmtH(Math.round(100000*(1+ipcAcumuladoPresupuesto/100)),"ARS",tc)}</b>
               {!inflData&&<button onClick={fetchInflacion} style={{marginLeft:10,background:C.amber+"22",border:`1px solid ${C.amber}44`,borderRadius:5,padding:"2px 8px",cursor:"pointer",color:C.amber,fontSize:10}}>Cargar IPC</button>}
@@ -3520,7 +3216,7 @@ function Dashboard({ session }) {
           {cats.map(cat=>{
             const val=byCat[cat.id]||0;
             const bud=budgets[cat.id];
-            const pct=bud?Math.min(Math.round((val/bud)*100),150):null;
+            const pct=bud?Math.round((val/bud)*100):null;
             const over=pct&&pct>=100,warn=pct&&pct>=80&&pct<100;
             const subsWithBudget=cat.items.filter(s=>budgets[`${cat.id}|${s.id}`]||bySub[`${cat.id}|${s.id}`]>0);
             return<div key={cat.id} style={{background:C.bg2,border:`1px solid ${over?C.red+"44":warn?C.amber+"44":C.bd}`,borderRadius:12,marginBottom:10,overflow:"hidden"}}>
@@ -3549,7 +3245,7 @@ function Dashboard({ session }) {
                   const key=`${cat.id}|${sub.id}`;
                   const sv=bySub[key]||0;
                   const sb=budgets[key];
-                  const sp=sb?Math.min(Math.round((sv/sb)*100),150):null;
+                  const sp=sb?Math.round((sv/sb)*100):null;
                   const sover=sp&&sp>=100,swarn=sp&&sp>=80&&sp<100;
                   return<div key={sub.id} style={{background:C.bg3,borderRadius:8,padding:"10px 12px",border:`1px solid ${sover?C.red+"33":swarn?C.amber+"33":C.bd}`}}>
                     <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:sb?6:0}}>
@@ -3635,17 +3331,17 @@ function Dashboard({ session }) {
             const y=pt+h*(1-f);
             return<g key={i}>
               <line x1={pl} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="1"/>
-              <text x={pl-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v}</text>
+              <text x={pl-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v}</text>
             </g>;
           })}</>;
 
           return <>
-            <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>📊 Gráficos</div>
+            <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>Gráficos</div>
             <div style={{fontSize:12,color:C.t3,marginBottom:20}}>{viewMode==="month"?`${MONTHS[selMonth]} ${selYear}`:`Año ${selYear}`} · Todos los montos en {currency}</div>
 
             {/* 1 — Evolución mensual líneas */}
             <Card title={`Ingresos vs Gastos — ${selYear}`} subtitle="Evolución mensual">
-              <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
+              <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
                 <defs>
                   <linearGradient id="gi" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.green} stopOpacity="0.25"/><stop offset="100%" stopColor={C.green} stopOpacity="0"/></linearGradient>
                   <linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.red} stopOpacity="0.2"/><stop offset="100%" stopColor={C.red} stopOpacity="0"/></linearGradient>
@@ -3672,65 +3368,12 @@ function Dashboard({ session }) {
               {/* Donut categorías */}
               <div style={{flex:"1 1 260px",background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"18px 20px",boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
                 <div style={{fontSize:12,fontWeight:600,color:C.t,marginBottom:14}}>Distribución por categoría</div>
-                {catTotal===0?<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"30px 0"}}>Sin datos</div>:(()=>{
-                  let ang=-Math.PI/2;
-                  const r=80,ir=52,cx=100,cy=95;
-                  return<svg viewBox="0 0 340 170" style={svgStyle} xmlns="http://www.w3.org/2000/svg">
-                    {catData.map((c,i)=>{
-                      const a=(c.val/catTotal)*2*Math.PI;
-                      const x1=cx+r*Math.cos(ang),y1=cy+r*Math.sin(ang);
-                      ang+=a;
-                      const x2=cx+r*Math.cos(ang),y2=cy+r*Math.sin(ang);
-                      const ix1=cx+ir*Math.cos(ang-a),iy1=cy+ir*Math.sin(ang-a);
-                      const ix2=cx+ir*Math.cos(ang),iy2=cy+ir*Math.sin(ang);
-                      return<path key={i} d={`M${x1},${y1} A${r},${r},0,${a>Math.PI?1:0},1,${x2},${y2} L${ix2},${iy2} A${ir},${ir},0,${a>Math.PI?1:0},0,${ix1},${iy1} Z`} fill={c.color} opacity="0.92"/>;
-                    })}
-                    <circle cx={cx} cy={cy} r={ir-2} fill={C.bg3}/>
-                    <text x={cx} y={cy-6} textAnchor="middle" fill={C.t3} fontSize="9" fontFamily="sans-serif">Total</text>
-                    <text x={cx} y={cy+8} textAnchor="middle" fill={C.t} fontSize="11" fontFamily="sans-serif" fontWeight="700">{fmtH(catTotal,currency,tc)}</text>
-                    {catData.slice(0,6).map((c,i)=>{
-                      const row=Math.floor(i/2), col=i%2;
-                      const lx=200+col*72, ly=20+row*30;
-                      return<g key={i}>
-                        <rect x={lx} y={ly} width="8" height="8" rx="2" fill={c.color}/>
-                        <text x={lx+11} y={ly+8} fill={C.t2} fontSize="9" fontFamily="sans-serif">{c.label.length>10?c.label.slice(0,9)+"…":c.label}</text>
-                        <text x={lx+11} y={ly+18} fill={c.color} fontSize="8" fontFamily="sans-serif" fontWeight="700">{Math.round((c.val/catTotal)*100)}%</text>
-                      </g>;
-                    })}
-                  </svg>;
-                })()}
+                {catTotal===0?<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"30px 0"}}>Sin datos</div>:<TortaConLista data={catData} f={n=>fmtH(n,currency,tc)}/>}
               </div>
               {/* Donut medios de pago */}
               <div style={{flex:"1 1 260px",background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"18px 20px",boxShadow:"0 4px 20px rgba(0,0,0,0.2)"}}>
                 <div style={{fontSize:12,fontWeight:600,color:C.t,marginBottom:14}}>Medios de pago</div>
-                {medioData.length===0?<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"30px 0"}}>Sin datos</div>:(()=>{
-                  const mTotal=medioData.reduce((s,m)=>s+m.val,0);
-                  let ang2=-Math.PI/2;
-                  const r=80,ir=52,cx=100,cy=95;
-                  return<svg viewBox="0 0 340 170" style={svgStyle} xmlns="http://www.w3.org/2000/svg">
-                    {medioData.map((m,i)=>{
-                      const a=(m.val/mTotal)*2*Math.PI;
-                      const x1=cx+r*Math.cos(ang2),y1=cy+r*Math.sin(ang2);
-                      ang2+=a;
-                      const x2=cx+r*Math.cos(ang2),y2=cy+r*Math.sin(ang2);
-                      const ix1=cx+ir*Math.cos(ang2-a),iy1=cy+ir*Math.sin(ang2-a);
-                      const ix2=cx+ir*Math.cos(ang2),iy2=cy+ir*Math.sin(ang2);
-                      return<path key={i} d={`M${x1},${y1} A${r},${r},0,${a>Math.PI?1:0},1,${x2},${y2} L${ix2},${iy2} A${ir},${ir},0,${a>Math.PI?1:0},0,${ix1},${iy1} Z`} fill={m.color} opacity="0.92"/>;
-                    })}
-                    <circle cx={cx} cy={cy} r={ir-2} fill={C.bg3}/>
-                    <text x={cx} y={cy-6} textAnchor="middle" fill={C.t3} fontSize="9" fontFamily="sans-serif">Total</text>
-                    <text x={cx} y={cy+8} textAnchor="middle" fill={C.t} fontSize="11" fontFamily="sans-serif" fontWeight="700">{fmtH(mTotal,currency,tc)}</text>
-                    {medioData.map((m,i)=>{
-                      const row=Math.floor(i/2), col=i%2;
-                      const lx=200+col*72, ly=10+row*26;
-                      return<g key={i}>
-                        <rect x={lx} y={ly} width="8" height="8" rx="2" fill={m.color}/>
-                        <text x={lx+11} y={ly+8} fill={C.t2} fontSize="9" fontFamily="sans-serif">{m.label.length>9?m.label.slice(0,8)+"…":m.label}</text>
-                        <text x={lx+11} y={ly+17} fill={m.color} fontSize="8" fontFamily="sans-serif" fontWeight="700">{fmtH(m.val,currency,tc)}</text>
-                      </g>;
-                    })}
-                  </svg>;
-                })()}
+                {medioData.length===0?<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"30px 0"}}>Sin datos</div>:<TortaConLista data={medioData} f={n=>fmtH(n,currency,tc)}/>}
               </div>
             </div>
 
@@ -3755,14 +3398,14 @@ function Dashboard({ session }) {
 
             {/* 4 — Balance mensual barras */}
             <Card title={`Balance mensual — ${selYear}`} subtitle="Verde = superávit · Rojo = déficit">
-              <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
+              <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
                 <line x1={PL} y1={PT+cH/2} x2={W-PR} y2={PT+cH/2} stroke={C.bd2} strokeWidth="1.5" strokeDasharray="4,3"/>
                 {gridY.map((f,i)=>{
                   const v=Math.round((balMax*2)*f-balMax);
                   const y=PT+cH*(1-f);
                   return<g key={i}>
                     <line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/>
-                    <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v>=0?v:v}</text>
+                    <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v>=0?v:v}</text>
                   </g>;
                 })}
                 {mTotals.map((m,i)=>{
@@ -3796,7 +3439,7 @@ function Dashboard({ session }) {
                 }));
                 const path2=pts2.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
                 const midY2=PT+cH*(1-(0+range)/(range*2));
-                return<svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
+                return<svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
                   <defs>
                     <linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={C.purple} stopOpacity="0.3"/>
@@ -3809,7 +3452,7 @@ function Dashboard({ session }) {
                     const y=PT+cH*(1-f);
                     return<g key={i}>
                       <line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/>
-                      <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v<=-1000?Math.round(v/1000)+"K":v}</text>
+                      <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v<=-1000?Math.round(v/1000)+"K":v}</text>
                     </g>;
                   })}
                   <path d={`M${pts2[0].x},${midY2} ${pts2.map(p=>`L${p.x},${p.y}`).join(" ")} L${pts2[11].x},${midY2} Z`} fill="url(#ga)"/>
@@ -3848,7 +3491,7 @@ function Dashboard({ session }) {
               const path3=validPts.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
               const avgRate=conDatos.length>0?Math.round(conDatos.reduce((s,x)=>s+x.rate,0)/conDatos.length):0;
               return<Card title={`Tendencia de ahorro — ${selYear}`} subtitle={`Promedio anual: ${avgRate}%`}>
-                <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
+                <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
                   <defs>
                     <linearGradient id="gah" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={C.green} stopOpacity="0.25"/>
@@ -4167,14 +3810,14 @@ function Dashboard({ session }) {
                 </div>
 
                 {/* SVG */}
-                <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle}>
+                <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle}>
                   {[0,0.25,0.5,0.75,1].map((f,gi)=>{
                     const v=Math.round(minV+range*f);
                     const y=PT+cH*(1-f);
                     return<g key={gi}>
                       <line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/>
                       <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">
-                        {v>=1000000?`${(v/1000000).toFixed(1)}M`:v>=1000?`${Math.round(v/1000)}K`:v}
+                        {v>=1000000?`${(v/1000000).toFixed(1)}M`:Math.abs(v)>=1000?`${Math.round(v/1000)}K`:v}
                       </text>
                     </g>;
                   })}
@@ -4306,10 +3949,10 @@ function Dashboard({ session }) {
           return <>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:4,flexWrap:"wrap",gap:8}}>
               <div>
-                <div style={{fontSize:14,fontWeight:600}}>📈 Inflación & Poder Adquisitivo</div>
+                <div style={{fontSize:14,fontWeight:600}}>Inflación y poder adquisitivo</div>
                 <div style={{fontSize:12,color:C.t3,marginTop:2}}>Tus gastos e ingresos en pesos constantes · Año {selYear}</div>
               </div>
-              <button onClick={()=>{setInflData(null);fetchInflacion();}} style={{background:C.bg3,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"5px 10px",cursor:"pointer",color:C.t3,fontSize:11}}>↻ Actualizar IPC</button>
+              <button onClick={()=>{setInflData(null);fetchInflacion();}} style={{background:C.bg3,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"5px 10px",cursor:"pointer",color:C.t3,fontSize:11}}>Actualizar IPC</button>
             </div>
 
             {inflLoading&&<div style={{textAlign:"center",padding:"40px 0",color:C.t3,fontSize:13}}>
@@ -4324,8 +3967,8 @@ function Dashboard({ session }) {
               <div style={{display:"flex",gap:10,marginBottom:16,flexWrap:"wrap"}}>
                 <MCard label={`Inflación acumulada ${selYear}`} value={inflData?`${inflAcumAnual}%`:"—"} color={C.amber} icon="trend" sub="Datos IPC INDEC"/>
                 <MCard label="IPC último mes disponible" value={inflData?(()=>{const last=[...inflData].filter(x=>x.fecha.startsWith(selYear)||x.fecha.startsWith(selYear-1)).sort((a,b)=>b.fecha>a.fecha?1:-1);return last[0]?`${last[0].valor}%`:"—";})():"—"} color={C.red} icon="activity" sub={inflData?(()=>{const last=[...inflData].sort((a,b)=>b.fecha>a.fecha?1:-1);return last[0]?last[0].fecha.slice(0,7):"";})():""}/>
-                <MCard label="Var. gastos nom. vs mes ant." value={(()=>{const tA=Object.values(gastosCatActual).reduce((s,x)=>s+x,0);const tP=Object.values(gastosCatAnterior).reduce((s,x)=>s+x,0);if(!tP) return"—";const v=((tA-tP)/tP)*100;return(v>=0?"+":"")+v.toFixed(1)+"%";})()}  color={C.blue} icon="dollar" sub={`vs ${MONTHS[prevM]} ${prevY}`}/>
-                <MCard label="Inflación real de tus gastos" value={(()=>{const tA=Object.values(gastosCatActual).reduce((s,x)=>s+x,0);const tP=Object.values(gastosCatAnterior).reduce((s,x)=>s+x,0);if(!tP||!ipcMap[hoyClave]) return"—";const varNom=((tA-tP)/tP)*100;const varReal=varNom-ipcMap[hoyClave];return(varReal>=0?"+":"")+varReal.toFixed(1)+"%";})()}  color={C.purple} icon="flag" sub="Var. real = var. nominal − IPC"/>
+                <MCard label="Gastos vs. mes anterior" value={(()=>{const tA=Object.values(gastosCatActual).reduce((s,x)=>s+x,0);const tP=Object.values(gastosCatAnterior).reduce((s,x)=>s+x,0);if(!tP) return"—";const v=((tA-tP)/tP)*100;return(v>=0?"+":"")+v.toFixed(1)+"%";})()}  color={C.blue} icon="dollar" sub={`vs ${MONTHS[prevM]} ${prevY}`}/>
+                <MCard label="Inflación real de tus gastos" value={(()=>{const tA=Object.values(gastosCatActual).reduce((s,x)=>s+x,0);const tP=Object.values(gastosCatAnterior).reduce((s,x)=>s+x,0);if(!tP||!ipcMap[hoyClave]) return"—";const varNom=((tA-tP)/tP)*100;const varReal=varNom-ipcMap[hoyClave];return(varReal>=0?"+":"")+varReal.toFixed(1)+"%";})()}  color={C.purple} icon="flag" sub="Variación de tus gastos menos IPC"/>
               </div>
 
               {/* ── Gráfico 1: gastos nominales vs reales ── */}
@@ -4348,7 +3991,7 @@ function Dashboard({ session }) {
                   const areaNom=`M${pts[0].x},${floorY} ${pts.map(p=>`L${p.x},${p.yNom}`).join(" ")} L${pts[pts.length-1].x},${floorY} Z`;
                   const areaReal=`M${pts[0].x},${floorY} ${pts.map(p=>`L${p.x},${p.yReal}`).join(" ")} L${pts[pts.length-1].x},${floorY} Z`;
                   return<>
-                    <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
+                    <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
                       <defs>
                         <linearGradient id="gnR" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.green} stopOpacity="0.2"/><stop offset="100%" stopColor={C.green} stopOpacity="0"/></linearGradient>
                         <linearGradient id="gnN" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.red} stopOpacity="0.15"/><stop offset="100%" stopColor={C.red} stopOpacity="0"/></linearGradient>
@@ -4358,7 +4001,7 @@ function Dashboard({ session }) {
                         const y=PT+cH*(1-f);
                         return<g key={i}>
                           <line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/>
-                          <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v}</text>
+                          <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v}</text>
                         </g>;
                       })}
                       <path d={areaNom} fill="url(#gnN)"/>
@@ -4394,7 +4037,7 @@ function Dashboard({ session }) {
                   const pG=ptsG.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
                   const floorIG=PT+cH;
                   return<>
-                    <svg viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
+                    <svg className="grafico" viewBox={`0 0 ${W} ${H}`} style={svgStyle} xmlns="http://www.w3.org/2000/svg">
                       <defs>
                         <linearGradient id="giR" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.green} stopOpacity="0.25"/><stop offset="100%" stopColor={C.green} stopOpacity="0"/></linearGradient>
                         <linearGradient id="ggR" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.red} stopOpacity="0.18"/><stop offset="100%" stopColor={C.red} stopOpacity="0"/></linearGradient>
@@ -4404,7 +4047,7 @@ function Dashboard({ session }) {
                         const y=PT+cH*(1-f);
                         return<g key={i}>
                           <line x1={PL} y1={y} x2={W-PR} y2={y} stroke={C.bd} strokeWidth="0.5"/>
-                          <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v}</text>
+                          <text x={PL-5} y={y+4} textAnchor="end" fill={C.t3} fontSize="9" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v}</text>
                         </g>;
                       })}
                       {pG.length>0&&<><path d={`M${ptsG[0].x},${floorIG} ${ptsG.map(p=>`L${p.x},${p.y}`).join(" ")} L${ptsG[ptsG.length-1].x},${floorIG} Z`} fill="url(#ggR)"/><path d={pG} fill="none" stroke={C.red} strokeWidth="2" strokeLinejoin="round"/></>}
@@ -4432,7 +4075,7 @@ function Dashboard({ session }) {
                     <thead>
                       <tr style={{borderBottom:`1px solid ${C.bd}`}}>
                         {["Categoría","Gasto anterior","Gasto actual","Var. nominal","IPC mes","Inflación real"].map((h,i)=>(
-                          <th key={i} style={{padding:"7px 10px",textAlign:i>=1?"right":"left",fontSize:10,fontWeight:400,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em"}}>{h}</th>
+                          <th key={i} className={i===1||i===4?"solo-compu":undefined} style={{padding:"7px 6px",textAlign:i>=1?"right":"left",fontSize:10,fontWeight:400,color:C.t3,textTransform:"uppercase",letterSpacing:"0.05em"}}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -4441,17 +4084,17 @@ function Dashboard({ session }) {
                         const ipc=ipcMap[hoyClave];
                         const color=c.varReal===null?"#888":c.varReal>5?C.red:c.varReal>0?C.amber:C.green;
                         return<tr key={c.id} style={{borderBottom:`1px solid ${C.bd}`}}>
-                          <td style={{padding:"8px 10px"}}>
+                          <td style={{padding:"8px 6px"}}>
                             <div style={{display:"flex",alignItems:"center",gap:6}}>
                               <div style={{width:22,height:22,borderRadius:6,background:c.color+"22",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic id={c.icon} size={11} color={c.color}/></div>
                               <span style={{color:C.t,fontSize:12}}>{c.label}</span>
                             </div>
                           </td>
-                          <td style={{padding:"8px 10px",textAlign:"right",color:C.t3}}>{c.prev>0?fmtH(c.prev,"ARS",tc):"—"}</td>
-                          <td style={{padding:"8px 10px",textAlign:"right",color:C.t,fontWeight:500}}>{c.act>0?fmtH(c.act,"ARS",tc):"—"}</td>
-                          <td style={{padding:"8px 10px",textAlign:"right",fontWeight:600,color:c.varNom===null?C.t3:c.varNom>0?C.red:C.green}}>{c.varNom===null?"—":(c.varNom>0?"+":"")+c.varNom.toFixed(1)+"%"}</td>
-                          <td style={{padding:"8px 10px",textAlign:"right",color:C.amber}}>{ipc!=null?`${ipc}%`:"—"}</td>
-                          <td style={{padding:"8px 10px",textAlign:"right"}}>
+                          <td className="solo-compu" style={{padding:"8px 6px",textAlign:"right",color:C.t3}}>{c.prev>0?fmtH(c.prev,"ARS",tc):"—"}</td>
+                          <td style={{padding:"8px 6px",textAlign:"right",color:C.t,fontWeight:500}}>{c.act>0?fmtH(c.act,"ARS",tc):"—"}</td>
+                          <td style={{padding:"8px 6px",textAlign:"right",fontWeight:600,color:c.varNom===null?C.t3:c.varNom>0?C.red:C.green}}>{c.varNom===null?"—":(c.varNom>0?"+":"")+c.varNom.toFixed(1)+"%"}</td>
+                          <td className="solo-compu" style={{padding:"8px 6px",textAlign:"right",color:C.amber}}>{ipc!=null?`${ipc}%`:"—"}</td>
+                          <td style={{padding:"8px 6px",textAlign:"right"}}>
                             <span style={{background:color+"22",color,fontWeight:600,fontSize:11,padding:"2px 8px",borderRadius:12}}>
                               {c.varReal===null?"—":(c.varReal>0?"+":"")+c.varReal.toFixed(1)+"%"}
                             </span>
@@ -4482,7 +4125,7 @@ function Dashboard({ session }) {
               </Card>}
 
               {/* ── PROYECCIÓN CIERRE DE MES ── */}
-              {proyeccionCierre&&totG>0&&<Card title="📈 Proyección cierre de mes" subtitle={`Día ${proyeccionCierre.diaActual} de ${proyeccionCierre.diasEnMes} · ritmo ${fmtH(Math.round(proyeccionCierre.ritmo),"ARS",tc)}/día`}>
+              {proyeccionCierre&&totG>0&&<Card title="Proyección cierre de mes" subtitle={`Día ${proyeccionCierre.diaActual} de ${proyeccionCierre.diasEnMes} · ritmo ${fmtH(Math.round(proyeccionCierre.ritmo),"ARS",tc)}/día`}>
                 {/* Métricas */}
                 <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(110px,1fr))",gap:10,marginBottom:16}}>
                   <div style={{background:C.bg4,borderRadius:10,padding:"12px 14px",textAlign:"center"}}>
@@ -4623,10 +4266,10 @@ function Dashboard({ session }) {
           return <>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:16,flexWrap:"wrap",gap:8}}>
               <div>
-                <div style={{fontSize:14,fontWeight:600}}>💵 Dólar & Brecha Cambiaria</div>
+                <div style={{fontSize:14,fontWeight:600}}>Dólar y brecha cambiaria</div>
                 <div style={{fontSize:12,color:C.t3,marginTop:2}}>Evolución histórica · Comparativa con IPC · Tus gastos en USD</div>
               </div>
-              <button onClick={()=>{setTcHistData(null);setInflData(null);fetchTCHistorico();fetchInflacion();}} style={{background:C.bg3,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"5px 10px",cursor:"pointer",color:C.t3,fontSize:11}}>↻ Actualizar</button>
+              <button onClick={()=>{setTcHistData(null);setInflData(null);fetchTCHistorico();fetchInflacion();}} style={{background:C.bg3,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"5px 10px",cursor:"pointer",color:C.t3,fontSize:11}}>Actualizar</button>
             </div>
 
             {(tcHistLoading||inflLoading)&&<div style={{textAlign:"center",padding:"40px 0",color:C.t3,fontSize:13}}>
@@ -4655,7 +4298,7 @@ function Dashboard({ session }) {
                   const pOf=xOf.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
                   const pBl=xBl.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
                   return<>
-                    <svg viewBox={`0 0 ${W2} ${H2}`} style={svgS} xmlns="http://www.w3.org/2000/svg">
+                    <svg className="grafico" viewBox={`0 0 ${W2} ${H2}`} style={svgS} xmlns="http://www.w3.org/2000/svg">
                       <defs>
                         <linearGradient id="tcOf" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.blue} stopOpacity="0.2"/><stop offset="100%" stopColor={C.blue} stopOpacity="0"/></linearGradient>
                         <linearGradient id="tcBl" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.green} stopOpacity="0.2"/><stop offset="100%" stopColor={C.green} stopOpacity="0"/></linearGradient>
@@ -4665,7 +4308,7 @@ function Dashboard({ session }) {
                         const y=PT2+cH2*(1-f);
                         return<g key={i}>
                           <line x1={PL2} y1={y} x2={W2-PR2} y2={y} stroke={C.bd} strokeWidth="0.5"/>
-                          <text x={PL2-4} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{v>=1000?Math.round(v/1000)+"K":v}</text>
+                          <text x={PL2-4} y={y+4} textAnchor="end" fill={C.t3} fontSize="8" fontFamily="sans-serif">{Math.abs(v)>=1000?Math.round(v/1000)+"K":v}</text>
                         </g>;
                       })}
                       {pBl&&<><path d={`M${xBl[0].x},${PT2+cH2} ${xBl.map(p=>`L${p.x},${p.y}`).join(" ")} L${xBl[xBl.length-1].x},${PT2+cH2} Z`} fill="url(#tcBl)"/><path d={pBl} fill="none" stroke={C.green} strokeWidth="2" strokeLinejoin="round"/></>}
@@ -4696,7 +4339,7 @@ function Dashboard({ session }) {
                   const maxBI=Math.max(...brechaConIPC.map(x=>Math.max(x.gap||0,x.ipc||0)),1);
                   const nb=brechaConIPC.length;
                   return<>
-                    <svg viewBox={`0 0 ${W2} ${H2}`} style={svgS} xmlns="http://www.w3.org/2000/svg">
+                    <svg className="grafico" viewBox={`0 0 ${W2} ${H2}`} style={svgS} xmlns="http://www.w3.org/2000/svg">
                       {[0,0.5,1].map((f,i)=>{
                         const v=Math.round(maxBI*f);
                         const y=PT2+cH2*(1-f);
@@ -4744,7 +4387,7 @@ function Dashboard({ session }) {
                   const pG2=ptsGU.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
                   const pI2=ptsIU.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
                   return<>
-                    <svg viewBox={`0 0 ${W2} ${H2}`} style={svgS} xmlns="http://www.w3.org/2000/svg">
+                    <svg className="grafico" viewBox={`0 0 ${W2} ${H2}`} style={svgS} xmlns="http://www.w3.org/2000/svg">
                       <defs>
                         <linearGradient id="guG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.red} stopOpacity="0.2"/><stop offset="100%" stopColor={C.red} stopOpacity="0"/></linearGradient>
                         <linearGradient id="guI" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.green} stopOpacity="0.2"/><stop offset="100%" stopColor={C.green} stopOpacity="0"/></linearGradient>
@@ -4768,7 +4411,7 @@ function Dashboard({ session }) {
                     <div style={{display:"flex",gap:16,fontSize:11,color:C.t2,marginTop:4}}>
                       <span><span style={{display:"inline-block",width:14,height:2,background:C.green,borderRadius:2,marginRight:5,verticalAlign:"middle"}}/>Ingreso en USD</span>
                       <span><span style={{display:"inline-block",width:14,height:2,background:C.red,borderRadius:2,marginRight:5,verticalAlign:"middle"}}/>Gasto en USD</span>
-                      <span style={{color:C.t3}}>TC oficial promedio mensual</span>
+                      <span style={{color:C.t3}}>Dólar oficial promedio mensual</span>
                     </div>
                   </>;
                 })()}
@@ -4822,12 +4465,12 @@ function Dashboard({ session }) {
         {/* AYUDA */}
         {/* MEDIOS DE PAGO */}
         {tab==="medios"&&<>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:14,marginBottom:20}}>
             <div>
-              <div style={{fontSize:14,fontWeight:500}}>💳 Medios de pago</div>
+              <div style={{fontSize:14,fontWeight:500}}>Medios de pago</div>
               <div style={{fontSize:12,color:C.t3,marginTop:4}}>Los medios fijos no se pueden eliminar. Agregá los tuyos para usarlos al cargar gastos.</div>
             </div>
-            <button onClick={()=>{setMedioDraft({label:"",color:"#38BDF8"});setMedioModal(v=>!v);}} style={{background:medioModal?"transparent":"#38BDF8",color:medioModal?C.t2:"#fff",border:medioModal?`1px solid ${C.bd2}`:"none",borderRadius:7,padding:"7px 16px",cursor:"pointer",fontSize:13,fontWeight:500}}>{medioModal?"× Cancelar":"+ Agregar medio"}</button>
+            <Btn primary={!medioModal} onClick={()=>{setMedioDraft({label:"",color:"#38BDF8"});setMedioModal(v=>!v);}}>{medioModal?"Cancelar":"+ Agregar medio"}</Btn>
           </div>
 
           {/* Formulario nuevo medio */}
@@ -4848,7 +4491,7 @@ function Dashboard({ session }) {
               <div style={{display:"flex",flexWrap:"wrap",gap:8}}>{COLORS.map(c=><div key={c} onClick={()=>setMedioDraft(d=>({...d,color:c}))} style={{width:24,height:24,borderRadius:"50%",background:c,cursor:"pointer",border:`2px solid ${medioDraft.color===c?"#fff":"transparent"}`,transform:medioDraft.color===c?"scale(1.2)":"scale(1)",transition:"transform .15s,border .1s"}}/>)}</div>
             </div>
             <div style={{display:"flex",gap:8}}>
-              <button onClick={saveNewMedio} disabled={medioSaving||!medioDraft.label.trim()} style={{background:"#38BDF8",color:"#fff",border:"none",borderRadius:7,padding:"8px 20px",cursor:medioSaving||!medioDraft.label.trim()?"not-allowed":"pointer",fontSize:13,fontWeight:500,opacity:medioSaving||!medioDraft.label.trim()?0.5:1}}>{medioSaving?"Guardando...":"Crear medio"}</button>
+              <button onClick={saveNewMedio} disabled={medioSaving||!medioDraft.label.trim()} style={{background:C.boton,color:"#fff",border:"none",borderRadius:7,padding:"8px 20px",cursor:medioSaving||!medioDraft.label.trim()?"not-allowed":"pointer",fontSize:13,fontWeight:500,opacity:medioSaving||!medioDraft.label.trim()?0.5:1}}>{medioSaving?"Guardando...":"Crear medio"}</button>
               <button onClick={()=>setMedioModal(false)} style={{background:C.bg4,color:C.t2,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"8px 20px",cursor:"pointer",fontSize:13}}>Cancelar</button>
             </div>
           </div>}
@@ -4877,7 +4520,7 @@ function Dashboard({ session }) {
                   <div key={m.id} style={{display:"flex",alignItems:"center",gap:10,background:C.bg2,border:`1px solid ${m.color}44`,borderRadius:10,padding:"10px 16px"}}>
                     <span style={{width:12,height:12,borderRadius:"50%",background:m.color,display:"inline-block",flexShrink:0,boxShadow:`0 0 6px ${m.color}66`}}/>
                     <span style={{fontSize:13,color:C.t,fontWeight:500}}>{m.label}</span>
-                    <span style={{fontSize:10,color:C.t3,background:C.bg4,borderRadius:4,padding:"1px 6px"}}>custom</span>
+                    <span style={{fontSize:10,color:C.t3,background:C.bg4,borderRadius:4,padding:"1px 6px"}}>propio</span>
                     <button onClick={()=>delMedio(m.id)} title="Eliminar" style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:16,lineHeight:1,padding:"0 2px",marginLeft:2}}>×</button>
                   </div>
                 ))}
@@ -4888,15 +4531,15 @@ function Dashboard({ session }) {
 
 
         {tab==="tipos"&&<>
-          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:20}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:14,marginBottom:20}}>
             <div>
-              <div style={{fontSize:14,fontWeight:500}}>📋 Tipos de ingreso</div>
-              <div style={{fontSize:12,color:C.t3,marginTop:4}}>Los tipos base no se pueden eliminar. Agregá los tuyos para categorizarlos a tu medida.</div>
+              <div style={{fontSize:14,fontWeight:500}}>Tipos de ingreso</div>
+              <div style={{fontSize:12,color:C.t3,marginTop:4}}>Los tipos fijos no se pueden eliminar. Agregá los tuyos para categorizarlos a tu medida.</div>
             </div>
             <Btn primary onClick={()=>{setTipoDraft({label:"",grupo:"ingreso",icon:"dollar"});setTipoModal(true);}}>+ Agregar tipo</Btn>
           </div>
           <div style={{marginBottom:20}}>
-            <div style={{fontSize:11,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12}}>Tipos base</div>
+            <div style={{fontSize:11,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12}}>Tipos fijos</div>
             <div style={{display:"flex",flexWrap:"wrap",gap:8}}>
               {TIPOS_INGRESO_DEFAULT.map(t=>(
                 <div key={t.id} style={{display:"flex",alignItems:"center",gap:8,background:C.bg2,border:`1px solid ${t.grupo==="ahorro"?C.purple+"44":C.green+"44"}`,borderRadius:10,padding:"8px 14px"}}>
@@ -4905,7 +4548,7 @@ function Dashboard({ session }) {
                   </div>
                   <span style={{fontSize:13,color:C.t,fontWeight:500}}>{t.label}</span>
                   <span style={{fontSize:10,color:t.grupo==="ahorro"?C.purple:C.green,background:(t.grupo==="ahorro"?C.purple:C.green)+"18",padding:"1px 7px",borderRadius:8}}>{t.grupo==="ahorro"?"Ahorro":"Ingreso"}</span>
-                  <span style={{fontSize:10,color:C.t3,background:C.bg4,borderRadius:4,padding:"1px 6px"}}>base</span>
+                  <span style={{fontSize:10,color:C.t3,background:C.bg4,borderRadius:4,padding:"1px 6px"}}>fijo</span>
                 </div>
               ))}
             </div>
@@ -4924,7 +4567,7 @@ function Dashboard({ session }) {
                     </div>
                     <span style={{fontSize:13,color:C.t,fontWeight:500}}>{t.label}</span>
                     <span style={{fontSize:10,color:t.grupo==="ahorro"?C.purple:C.blue,background:(t.grupo==="ahorro"?C.purple:C.blue)+"18",padding:"1px 7px",borderRadius:8}}>{t.grupo==="ahorro"?"Ahorro":"Ingreso"}</span>
-                    <span style={{fontSize:10,color:C.t3,background:C.bg4,borderRadius:4,padding:"1px 6px"}}>custom</span>
+                    <span style={{fontSize:10,color:C.t3,background:C.bg4,borderRadius:4,padding:"1px 6px"}}>propio</span>
                     <button onClick={()=>delTipo(t.id)} style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:16,lineHeight:1,padding:"0 2px",marginLeft:2}}>×</button>
                   </div>
                 ))}
@@ -4933,14 +4576,14 @@ function Dashboard({ session }) {
         </>}
 
         {tab==="copia"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,padding:"20px 22px",maxWidth:620}}>
-          <div style={{fontSize:14,fontWeight:600,marginBottom:6}}>💾 Copia de seguridad</div>
+          <div style={{fontSize:14,fontWeight:600,marginBottom:6}}>Copia de seguridad</div>
           <div style={{fontSize:13,color:C.t2,lineHeight:1.7,marginBottom:16}}>Descarga un Excel con todos tus datos, de todos los años: gastos, ingresos, inversiones, presupuestos, recurrentes y categorías. Hacela una vez por mes y guardala en un lugar privado.</div>
-          <Btn primary onClick={descargarCopia} disabled={copiando}>{copiando?"Preparando...":"⬇ Descargar copia"}</Btn>
+          <Btn primary onClick={descargarCopia} disabled={copiando}>{copiando?"Preparando...":"Descargar copia"}</Btn>
         </div>}
 
         {tab==="ayuda"&&<>
           <div style={{marginBottom:20}}>
-            <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>❓ Centro de Ayuda</div>
+            <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>Centro de Ayuda</div>
             <div style={{fontSize:12,color:C.t3}}>Aprendé a usar la app paso a paso.</div>
           </div>
           {/* Steps nav */}
@@ -4973,7 +4616,7 @@ function Dashboard({ session }) {
             <div style={{height:"100%",borderRadius:4,background:`linear-gradient(90deg,${C.purple}88,${C.purple})`,width:`${((ayudaStep+1)/AYUDA_STEPS.length)*100}%`,transition:"width .4s ease"}}/>
           </div>
         </>}
-      </div>
+      </main>
 
       {/* MODALS */}
 
@@ -5074,19 +4717,20 @@ function Dashboard({ session }) {
               <div style={{gridColumn:"1/-1"}}><div style={{fontSize:11,color:C.t2,marginBottom:4}}>Descripción</div><input style={inp} placeholder="Opcional..." value={editGastoDraft.descripcion||""} onChange={e=>setEditGastoDraft(d=>({...d,descripcion:e.target.value}))}/></div>
             </div>
             {editGastoError&&<div style={{background:C.red+"18",border:`1px solid ${C.red}33`,borderRadius:8,padding:"8px 12px",fontSize:12,color:C.red}}>{editGastoError}</div>}
-            <div style={{display:"flex",gap:8}}>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               <Btn primary onClick={saveEditGasto} disabled={editGastoLoading}>{editGastoLoading?"Guardando...":"Guardar cambios"}</Btn>
               <Btn onClick={()=>{setEditGastoModal(false);setEditGastoDraft(null);}}>Cancelar</Btn>
+              <span style={{marginLeft:"auto"}}><Btn danger onClick={async()=>{if(await delGasto(editGastoDraft)){setEditGastoModal(false);setEditGastoDraft(null);}}}>Eliminar</Btn></span>
             </div>
           </div>
         </Modal>;
       })()}
 
       {/* MODAL GASTOS RECURRENTES */}
-      {recurrentesModal&&<Modal title="↻ Gastos recurrentes" onClose={()=>setRecurrentesModal(false)} wide>
-        <div style={{fontSize:12,color:C.t2,marginBottom:14}}>Definí gastos fijos mensuales (alquiler, expensas, cuotas). Podés aplicarlos al mes actual con un click.</div>
+      {recurrentesModal&&<Modal title="Gastos recurrentes" onClose={()=>setRecurrentesModal(false)} wide>
+        <div style={{fontSize:12,color:C.t2,marginBottom:14}}>Definí gastos fijos mensuales (alquiler, expensas, cuotas). Podés aplicarlos al mes actual con un clic.</div>
         <div style={{display:"flex",gap:8,marginBottom:16}}>
-          <Btn primary onClick={()=>aplicarRecurrentesMes()}>↻ Aplicar todos a {MONTHS[selMonth]} {selYear}</Btn>
+          <Btn primary onClick={()=>aplicarRecurrentesMes()}>Aplicar todos a {MONTHS[selMonth]} {selYear}</Btn>
         </div>
         {/* Form nuevo recurrente */}
         <div style={{background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:10,padding:14,marginBottom:16}}>
@@ -5136,7 +4780,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL MOVIMIENTO INVERSIÓN ─── */}
-      {invModal&&<Modal title="💸 Registrar movimiento" onClose={()=>setInvModal(false)}>
+      {invModal&&<Modal title="Registrar movimiento" onClose={()=>setInvModal(false)}>
         {(()=>{
           const esRetiro=invDraft.tipo==="retiro";
           const accentColor=esRetiro?C.red:C.green;
@@ -5152,7 +4796,7 @@ function Dashboard({ session }) {
 
             {/* Toggle Depósito / Retiro */}
             <div style={{display:"flex",background:C.bg3,borderRadius:10,padding:3,gap:3}}>
-              {[{id:"deposito",label:"📥 Depósito",color:C.green},{id:"retiro",label:"📤 Retiro",color:C.red}].map(t=>(
+              {[{id:"deposito",label:"Depósito",color:C.green},{id:"retiro",label:"Retiro",color:C.red}].map(t=>(
                 <button key={t.id} onClick={()=>setInvDraft(d=>({...d,tipo:t.id}))}
                   style={{flex:1,padding:"9px 0",fontSize:13,fontWeight:500,border:"none",cursor:"pointer",borderRadius:8,
                     background:invDraft.tipo===t.id?t.color+"22":"transparent",
@@ -5253,7 +4897,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL ACTUALIZAR SALDO ─── */}
-      {saldoModal&&<Modal title="💼 Actualizar saldo de plataforma" onClose={()=>setSaldoModal(false)}>
+      {saldoModal&&<Modal title="Actualizar saldo de plataforma" onClose={()=>setSaldoModal(false)}>
         <div style={{display:"flex",flexDirection:"column",gap:14}}>
           <div style={{fontSize:11,color:C.t2}}>Cargá el saldo total actual de la plataforma. La app calculará automáticamente la ganancia o pérdida vs el registro anterior.</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
@@ -5297,7 +4941,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL NUEVO ACTIVO ─── */}
-      {activoModal&&<Modal title="📊 Nuevo activo individual" onClose={()=>setActivoModal(false)} wide>
+      {activoModal&&<Modal title="Nuevo activo individual" onClose={()=>setActivoModal(false)} wide>
         <div style={{display:"flex",flexDirection:"column",gap:14}}>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
             <div style={{gridColumn:"1/-1"}}>
@@ -5379,7 +5023,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL EDITAR PRECIO ACTUAL ─── */}
-      {editPrecioModal&&<Modal title="↻ Actualizar precio actual" onClose={()=>{setEditPrecioModal(false);setEditActivoId(null);setEditPrecioActual("");}}>
+      {editPrecioModal&&<Modal title="Actualizar precio actual" onClose={()=>{setEditPrecioModal(false);setEditActivoId(null);setEditPrecioActual("");}}>
         {(()=>{const activo=invActivos.find(a=>a.id===editActivoId);if(!activo)return null;
           const rend=rendimientoActivo({...activo,precio_actual:parseFloat(editPrecioActual)||activo.precio_actual});
           const nuevoActual=activo.moneda_actual==="USD"?(parseFloat(editPrecioActual)||0)*activo.cantidad*(activo.tc_actual||tc):(parseFloat(editPrecioActual)||0)*activo.cantidad;
@@ -5404,7 +5048,7 @@ function Dashboard({ session }) {
                 <div style={{fontSize:12,color:diff>=0?C.green:C.red}}>{diff>=0?"+":""}{pct}%</div>
               </div>
             </div>}
-            <div style={{fontSize:11,color:C.t3}}>TC actual: ${tc.toLocaleString("es-AR")} (se guarda con el precio)</div>
+            <div style={{fontSize:11,color:C.t3}}>Dólar actual: ${tc.toLocaleString("es-AR")} (se guarda con el precio)</div>
             <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
               <Btn primary onClick={updatePrecioActual} disabled={!editPrecioActual||!parseFloat(editPrecioActual)}>Guardar precio</Btn>
               <Btn onClick={()=>{setEditPrecioModal(false);setEditActivoId(null);setEditPrecioActual("");}}>Cancelar</Btn>
@@ -5437,7 +5081,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL NUEVO TIPO DE INGRESO ─── */}
-      {tipoModal&&<Modal title="📋 Nuevo tipo de ingreso" onClose={()=>setTipoModal(false)}>
+      {tipoModal&&<Modal title="Nuevo tipo de ingreso" onClose={()=>setTipoModal(false)}>
         <div style={{display:"flex",flexDirection:"column",gap:14}}>
           <div>
             <div style={{fontSize:11,color:C.t2,marginBottom:4}}>Nombre</div>
@@ -5447,7 +5091,7 @@ function Dashboard({ session }) {
           <div>
             <div style={{fontSize:11,color:C.t2,marginBottom:8}}>Tipo</div>
             <div style={{display:"flex",background:C.bg3,borderRadius:8,padding:3,gap:3}}>
-              {[{id:"ingreso",label:"💰 Ingreso"},{id:"ahorro",label:"🏦 Ahorro"}].map(g=>(
+              {[{id:"ingreso",label:"Ingreso"},{id:"ahorro",label:"Ahorro"}].map(g=>(
                 <button key={g.id} onClick={()=>setTipoDraft(d=>({...d,grupo:g.id}))}
                   style={{flex:1,padding:"7px 0",fontSize:12,border:"none",cursor:"pointer",borderRadius:6,
                     background:tipoDraft.grupo===g.id?C.bg4:"transparent",
@@ -5487,7 +5131,7 @@ function Dashboard({ session }) {
       {/* ─── MODAL IMPORTAR CSV BANCARIO ─── */}
       {resumenModal&&<ImportarResumen gastos={gastos} cats={cats} tc={tc} C={C} inp={inp} sel={sel} Btn={Btn} Modal={Modal} onGuardar={guardarResumenTarjeta} onDeshacer={deshacerResumen} onBorrar={borrarDuplicado} onClose={()=>setResumenModal(false)}/>}
 
-      {csvModal&&<Modal title="⬆ Importar extracto bancario (CSV)" onClose={()=>{setCsvModal(false);setCsvMapped([]);setCsvError("");}} wide>
+      {csvModal&&<Modal title="Importar extracto bancario (CSV)" onClose={()=>{setCsvModal(false);setCsvMapped([]);setCsvError("");}} wide>
         <div style={{display:"flex",flexDirection:"column",gap:16}}>
           <div style={{background:C.bg3,borderRadius:8,padding:"10px 14px",fontSize:12,color:C.t2}}>
             Soporta formatos de <b>BNA, BBVA, Galicia</b> y CSV genérico. Descargá el extracto desde el banco, subilo acá y se mapea automáticamente a tus categorías.
@@ -5530,7 +5174,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL HISTORIAL DE CAMBIOS ─── */}
-      {changeLogModal&&<Modal title="📋 Historial de cambios" onClose={()=>setChangeLogModal(false)}>
+      {changeLogModal&&<Modal title="Historial de cambios" onClose={()=>setChangeLogModal(false)}>
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
           {changeLog.length===0&&<div style={{fontSize:12,color:C.t3,textAlign:"center",padding:"20px 0"}}>Sin cambios registrados todavía.</div>}
           <div style={{maxHeight:400,overflowY:"auto"}}>
@@ -5550,7 +5194,7 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL COMPARTIR MES ─── */}
-      {shareModal&&<Modal title="↗ Compartir resumen del mes" onClose={()=>setShareModal(false)}>
+      {shareModal&&<Modal title="Compartir resumen del mes" onClose={()=>setShareModal(false)}>
         <div style={{display:"flex",flexDirection:"column",gap:14}}>
           <div style={{background:C.bg3,borderRadius:8,padding:"10px 14px",fontSize:12,color:C.t2}}>
             Compartí un resumen de <b style={{color:C.t}}>{MONTHS[selMonth]} {selYear}</b> en modo lectura. El link incluye ingresos, gastos y distribución por categoría, sin datos privados adicionales.
@@ -5566,7 +5210,7 @@ function Dashboard({ session }) {
             ℹ El link contiene el resumen codificado — quien lo reciba puede ver los números pero no accede a tu cuenta ni a otros meses.
           </div>
           <div style={{display:"flex",gap:8,justifyContent:"flex-end"}}>
-            {navigator.share&&<Btn primary onClick={()=>navigator.share({title:`Finanzas ${MONTHS[selMonth]} ${selYear}`,url:shareUrl})}>Compartir nativo</Btn>}
+            {navigator.share&&<Btn primary onClick={()=>navigator.share({title:`Finanzas ${MONTHS[selMonth]} ${selYear}`,url:shareUrl})}>Compartir...</Btn>}
             <Btn onClick={()=>setShareModal(false)}>Cerrar</Btn>
           </div>
         </div>
@@ -5587,7 +5231,7 @@ function Dashboard({ session }) {
             </div>
             <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:24}}>
               {[{icon:"📂",txt:"Categorías de gasto ya configuradas"},
-                {icon:"💰",txt:"Soporte ARS y USD con TC oficial/blue"},
+                {icon:"💰",txt:"Soporte ARS y USD con dólar oficial o blue"},
                 {icon:"📊",txt:"Presupuestos, alertas y gráficos"}].map((x,i)=>(
                 <div key={i} style={{display:"flex",alignItems:"center",gap:10,background:C.bg3,borderRadius:8,padding:"8px 12px"}}>
                   <span style={{fontSize:16}}>{x.icon}</span>
@@ -5600,10 +5244,10 @@ function Dashboard({ session }) {
             <div style={{textAlign:"center",marginBottom:20}}>
               <div style={{fontSize:32,marginBottom:8}}>💵</div>
               <div style={{fontSize:18,fontWeight:700,color:C.t,marginBottom:8}}>Tipo de cambio</div>
-              <div style={{fontSize:13,color:C.t2,lineHeight:1.6}}>Configurá qué TC usar. Se obtiene automáticamente desde dolarapi.com o podés ingresarlo manual.</div>
+              <div style={{fontSize:13,color:C.t2,lineHeight:1.6}}>Elegí qué valor del dólar usar. Se obtiene solo desde dolarapi.com o lo escribís vos.</div>
             </div>
             <div style={{background:C.bg3,borderRadius:10,padding:"14px 16px",marginBottom:20}}>
-              <div style={{fontSize:12,color:C.t2,marginBottom:8}}>TC actual configurado:</div>
+              <div style={{fontSize:12,color:C.t2,marginBottom:8}}>Valor actual:</div>
               <div style={{fontSize:24,fontWeight:700,color:C.green}}>${tc.toLocaleString("es-AR")}</div>
               <div style={{fontSize:11,color:C.t3,marginTop:4}}>Podés cambiarlo en cualquier momento desde la barra superior.</div>
             </div>
