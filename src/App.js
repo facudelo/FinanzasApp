@@ -10,6 +10,7 @@ import Encabezado, { estilosBase, MESES_LARGOS } from "./Encabezado";
 import { ResumenPeriodo, CategoriasPlegables } from "./Inicio";
 import ListaGastos from "./ListaGastos";
 import Menu from "./Menu";
+import { unirSubcategoria } from "./unirSubcategoria";
 import AvisoVersion from "./AvisoVersion";
 
 const ICONS = {
@@ -1499,7 +1500,39 @@ function Dashboard({ session }) {
   const delCat=async(id)=>{if(!await confirm("¿Eliminar categoría? También se eliminarán sus subcategorías.",{danger:true}))return;await supabase.from("categorias").delete().eq("id",id).eq("user_id",userId);await supabase.from("subcategorias").delete().eq("cat_id",id).eq("user_id",userId);setCats(cs=>cs.filter(c=>c.id!==id));toast("Categoría eliminada","success");};
   const saveNewSub=async()=>{if(!subDraft.label.trim())return;const id="sub-"+Date.now();const cat=cats.find(c=>c.id===editCatId);await supabase.from("subcategorias").insert({id,user_id:userId,cat_id:editCatId,label:subDraft.label.trim(),icon:subDraft.icon,sort_order:cat?.items.length||0});setCats(cs=>cs.map(c=>c.id===editCatId?{...c,items:[...c.items,{id,label:subDraft.label.trim(),icon:subDraft.icon}]}:c));setCatModal(null);};
   const saveEditSub=async()=>{if(!subDraft.label.trim())return;await supabase.from("subcategorias").update({label:subDraft.label.trim(),icon:subDraft.icon}).eq("id",editSubId).eq("user_id",userId);setCats(cs=>cs.map(c=>c.id===editCatId?{...c,items:c.items.map(s=>s.id===editSubId?{...s,label:subDraft.label.trim(),icon:subDraft.icon}:s)}:c));setCatModal(null);};
-  const delSub=async(catId,subId)=>{await supabase.from("subcategorias").delete().eq("id",subId).eq("user_id",userId);setCats(cs=>cs.map(c=>c.id===catId?{...c,items:c.items.filter(s=>s.id!==subId)}:c));};
+  const usosDeSub=(catId,subId)=>gastos.filter(g=>g.cat===catId&&g.sub===subId).length;
+  const abrirEditarSub=(cat,sub)=>{
+    const nombre=x=>x.label.trim().toLowerCase();
+    const igual=cats.flatMap(c=>c.items.map(x=>({c,x}))).find(({x})=>x.id!==sub.id&&nombre(x)===nombre(sub));
+    setEditCatId(cat.id);setEditSubId(sub.id);setSubDraft({label:sub.label,icon:sub.icon});
+    setUnirCon(igual?`${igual.c.id}|${igual.x.id}`:"");setCatModal("edit-sub");
+  };
+  const delSub=async(cat,sub)=>{
+    const usos=usosDeSub(cat.id,sub.id);
+    if(usos){toast(`"${sub.label}" tiene ${usos} gasto${usos!==1?"s":""}. Unila con otra para no perder la clasificación.`,"warning",6000);abrirEditarSub(cat,sub);return;}
+    if(!await confirm(`¿Eliminar la subcategoría "${sub.label}" de ${cat.label}?`,{danger:true}))return;
+    const {error}=await supabase.from("subcategorias").delete().eq("id",sub.id).eq("cat_id",cat.id).eq("user_id",userId);
+    if(error){toast("No se pudo eliminar: "+error.message,"error",6000);return;}
+    setCats(cs=>cs.map(c=>c.id===cat.id?{...c,items:c.items.filter(x=>x.id!==sub.id)}:c));
+  };
+  const [unirCon,setUnirCon]=useState("");
+  const [uniendo,setUniendo]=useState(false);
+  const unirSub=async()=>{
+    const buscar=(catId,subId)=>{const cat=cats.find(c=>c.id===catId);return{cat,sub:cat?.items.find(x=>x.id===subId)};};
+    const origen=buscar(editCatId,editSubId),destino=buscar(...unirCon.split("|"));
+    if(!origen.sub||!destino.sub)return;
+    const usos=usosDeSub(editCatId,editSubId);
+    if(!await confirm(`${usos===1?"Se pasa 1 gasto":`Se pasan ${usos} gastos`} de ${origen.cat.label} › ${origen.sub.label} a ${destino.cat.label} › ${destino.sub.label}, junto con sus recurrentes y presupuestos. Después se borra la primera. No se puede deshacer.`))return;
+    setUniendo(true);
+    try{
+      const datos=await unirSubcategoria(supabase,userId,origen,destino);
+      setCats(cs=>cs.map(c=>c.id===origen.cat.id?{...c,items:c.items.filter(x=>x.id!==origen.sub.id)}:c));
+      setCatModal(null);
+      toast(`✓ Subcategorías unidas: ${usos} gasto${usos!==1?"s":""} en ${datos.cat_label} › ${datos.sub_label}`,"success",6000);
+    }catch(e){toast("No se terminó de unir: "+e.message+". No se perdió ningún gasto; probá de nuevo.","error",8000);}
+    await Promise.all([loadData(),loadRecurrentes(),loadBudgets(selMonth,selYear)]);
+    setUniendo(false);
+  };
 
   // ── Medios de pago custom ─────────────────────────────────────────────────
   const saveNewMedio=async()=>{
@@ -3081,8 +3114,8 @@ function Dashboard({ session }) {
                   <div key={sub.id} style={{display:"flex",alignItems:"center",gap:6,background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:8,padding:"6px 10px"}}>
                     <div style={{width:24,height:24,borderRadius:6,background:cat.color+"22",display:"flex",alignItems:"center",justifyContent:"center"}}><Ic id={sub.icon} size={12} color={cat.color}/></div>
                     <span style={{fontSize:12}}>{sub.label}</span>
-                    <button onClick={()=>{setEditCatId(cat.id);setEditSubId(sub.id);setSubDraft({label:sub.label,icon:sub.icon});setCatModal("edit-sub");}} style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:11}}>✎</button>
-                    <button onClick={()=>delSub(cat.id,sub.id)} style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:14}}>×</button>
+                    <button aria-label={`Editar ${sub.label}`} onClick={()=>abrirEditarSub(cat,sub)} style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:11}}>✎</button>
+                    <button aria-label={`Eliminar ${sub.label}`} onClick={()=>delSub(cat,sub)} style={{background:"none",border:"none",cursor:"pointer",color:C.t3,fontSize:14}}>×</button>
                   </div>
                 ))}
                 {cat.items.length===0&&<span style={{fontSize:12,color:C.t3}}>Sin subcategorías</span>}
@@ -4623,7 +4656,18 @@ function Dashboard({ session }) {
       {catModal==="new-cat"&&<Modal title="Nueva categoría" onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} placeholder="Ej: Transporte" value={catDraft.label} onChange={e=>setCatDraft(d=>({...d,label:e.target.value}))}/></div><ColorPicker value={catDraft.color} onChange={c=>setCatDraft(d=>({...d,color:c}))}/><IconPicker value={catDraft.icon} onChange={ic=>setCatDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveNewCat}>Crear</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div></div></Modal>}
       {catModal==="edit-cat"&&<Modal title="Editar categoría" onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} value={catDraft.label} onChange={e=>setCatDraft(d=>({...d,label:e.target.value}))}/></div><ColorPicker value={catDraft.color} onChange={c=>setCatDraft(d=>({...d,color:c}))}/><IconPicker value={catDraft.icon} onChange={ic=>setCatDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveEditCat}>Guardar</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div></div></Modal>}
       {catModal==="new-sub"&&<Modal title={`Nueva subcategoría en "${cats.find(c=>c.id===editCatId)?.label}"`} onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} placeholder="Ej: Uber" value={subDraft.label} onChange={e=>setSubDraft(d=>({...d,label:e.target.value}))}/></div><IconPicker value={subDraft.icon} onChange={ic=>setSubDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveNewSub}>Crear</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div></div></Modal>}
-      {catModal==="edit-sub"&&<Modal title="Editar subcategoría" onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} value={subDraft.label} onChange={e=>setSubDraft(d=>({...d,label:e.target.value}))}/></div><IconPicker value={subDraft.icon} onChange={ic=>setSubDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveEditSub}>Guardar</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div></div></Modal>}
+      {catModal==="edit-sub"&&<Modal title="Editar subcategoría" onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} value={subDraft.label} onChange={e=>setSubDraft(d=>({...d,label:e.target.value}))}/></div><IconPicker value={subDraft.icon} onChange={ic=>setSubDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveEditSub}>Guardar</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div>
+        <div style={{borderTop:`1px solid ${C.bd}`,paddingTop:16}}>
+          <div style={{fontSize:13,fontWeight:600,marginBottom:4}}>Unir con otra subcategoría</div>
+          <div style={{fontSize:12,color:C.t2,lineHeight:1.5,marginBottom:10}}>Pasa sus {usosDeSub(editCatId,editSubId)} gastos a la que elijas y borra esta. Sirve para juntar repetidas o cambiarla de categoría.</div>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <select aria-label="Unir con" style={{...sel,flex:"1 1 200px",width:"auto"}} value={unirCon} onChange={e=>setUnirCon(e.target.value)}>
+              <option value="">Elegí una...</option>
+              {cats.map(c=><optgroup key={c.id} label={c.label}>{c.items.filter(x=>x.id!==editSubId).map(x=><option key={x.id} value={`${c.id}|${x.id}`}>{c.label} › {x.label} ({usosDeSub(c.id,x.id)} gastos)</option>)}</optgroup>)}
+            </select>
+            <Btn onClick={unirSub} disabled={!unirCon||uniendo}>{uniendo?"Uniendo...":"Unir"}</Btn>
+          </div>
+        </div></div></Modal>}
 
       {budgetModal&&<Modal title={`Presupuesto — ${MONTHS[selMonth]} ${selYear}`} onClose={()=>setBudgetModal(false)} wide>
         <div style={{fontSize:12,color:C.t2,marginBottom:8}}>Podés poner límite a nivel <b style={{color:C.t}}>categoría</b> y/o a nivel <b style={{color:C.t}}>subcategoría</b>. Dejá vacío para sin límite.</div>
