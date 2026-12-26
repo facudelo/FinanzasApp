@@ -179,51 +179,83 @@ export function claveComercio(desc) {
     .trim();
 }
 
-const REGLAS = [
-  [/PEDIDOSYA|RAPPI|DELIVERY/, "alimentacion", "delivery"],
-  [/\bCOTO\b|CARREFOUR|JUMBO|\bDISCO\b|\bVEA\b|CHANGOMAS|SUPERMERC|\bDIA\b|\bMAKRO\b/, "alimentacion", "supermercado"],
-  [/CARNICER|VERDULER|GRANJA/, "alimentacion", "verduleria"],
-  [/STARBUCKS|HAVANNA|\bCAFE\b|CAFETER|MARTINEZ/, "alimentacion", "cafeteria"],
-  [/MCDONALD|BURGER|MOSTAZA|PIZZ|RESTAU|PARRILLA|SUSHI|HELADER/, "alimentacion", "restaurante"],
-  [/NETFLIX|SPOTIFY|DISNEY|\bHBO|\bMAX COM|YOUTUBE|PRIME VIDEO|PARAMOUNT|CRUNCHYROLL/, "ocio", "streaming"],
-  [/UDEMY|COURSERA|PLATZI|LIBRERIA|UNIVERSIDAD/, "ocio", "educacion"],
-  [/STEAM|PLAYSTATION|NINTENDO|XBOX|CINE|HOYTS|TICKET|ENTRADA/, "ocio", "entretenimiento"],
-  [/ZARA|ADIDAS|\bNIKE\b|DEXTER|CALZADO|INDUMENT|LEVIS|DAFITI/, "ocio", "ropa"],
-  [/PELUQUER|BARBER|PERFUMER/, "ocio", "cuidado-personal"],
-  [/\bUBER\b|CABIFY|\bDIDI\b|TAXI|REMIS/, "transporte", "taxi"],
-  [/\bSUBE\b|SUBTE/, "transporte", "colectivo"],
-  [/\bYPF\b|SHELL|AXION|\bPUMA\b|COMBUST/, "transporte", "nafta"],
-  [/PEAJE|TELEPASE|AUTOPIST|ESTACIONAM|\bAUSA\b/, "transporte", "peaje"],
-  [/FARMA|DROGUER/, "salud", "medicamentos"],
-  [/OSDE|SWISS MEDICAL|GALENO|MEDICUS|OMINT/, "salud", "obra-social"],
-  [/\bGYM\b|GIMNAS|MEGATLON|SPORTCLUB|SMART ?FIT/, "salud", "gimnasio"],
-  [/SEGURO|ALLIANZ|SANCOR|ZURICH|MAPFRE/, "financiero", "seguros"],
-  [/EDENOR|EDESUR/, "vivienda", "luz"],
-  [/METROGAS|NATURGY/, "vivienda", "gas"],
-  [/FIBERTEL|TELECENTRO|FLOW|PERSONAL|MOVISTAR|\bCLARO\b|TELECOM/, "vivienda", "internet"],
-  [/FRAVEGA|MUSIMUNDO|CETROGAR|NALDO/, "vivienda", "electrodomesticos"],
-  [/PET ?SHOP|VETERINAR|PUPPIS/, "otros", "mascotas"],
+// Cada rubro: qué comercios lo identifican, qué subcategorías buscar y, si no hay, qué categoría.
+// Se comparan los nombres que ve el usuario, porque cada uno arma sus propias categorías.
+const RUBROS = [
+  [/PEDIDOSYA|RAPPI|DELIVERY/, ["delivery", "pedidos"], ["comida", "alimentacion", "salidas"]],
+  [/\bCOTO\b|CARREFOUR|JUMBO|\bDISCO\b|\bVEA\b|CHANGOMAS|SUPERMERC|\bDIA\b|\bMAKRO\b/, ["supermercado", "super", "almacen"], ["comida", "alimentacion"]],
+  [/CARNICER|VERDULER|GRANJA/, ["verduleria", "carniceria", "supermercado"], ["comida", "alimentacion"]],
+  [/STARBUCKS|HAVANNA|\bCAFE\b|CAFETER/, ["cafeteria", "cafe", "merienda", "restaurante"], ["salidas", "comida", "alimentacion"]],
+  [/MCDONALD|BURGER|MOSTAZA|PIZZ|RESTAU|PARRILLA|SUSHI|HELADER|\bBAR\b/, ["restaurante", "restaurant", "comida", "cena", "bar"], ["salidas", "comida", "alimentacion"]],
+  [/ANTHROPIC|CLAUDE|OPENAI|CHATGPT|NETLIFY|VERCEL|GITHUB|SUPABASE|OPENROUTER|TWILIO|GOOGLE|MICROSOFT|ADOBE|CANVA|NOTION|APPLE|ICLOUD|DROPBOX/, ["suscripcion", "software", "apps", "aplicacion", "digital", "tecnologia"], []],
+  [/NETFLIX|SPOTIFY|DISNEY|\bHBO|\bMAX COM|YOUTUBE|PRIME VIDEO|PARAMOUNT|CRUNCHYROLL/, ["streaming", "suscripcion", "entretenimiento"], ["ocio"]],
+  [/UDEMY|COURSERA|PLATZI|LIBRERIA|UNIVERSIDAD/, ["educacion", "curso", "facultad", "libro"], []],
+  [/STEAM|PLAYSTATION|NINTENDO|XBOX|\bCINE|HOYTS|TICKET|ENTRADA/, ["entretenimiento", "juego", "cine", "recital"], ["ocio", "salidas"]],
+  [/ZARA|ADIDAS|\bNIKE\b|DEXTER|CALZADO|ZAPATER|INDUMENT|LEVIS|DAFITI/, ["ropa", "indumentaria", "calzado"], ["personales"]],
+  [/PELUQUER|BARBER/, ["peluqueria", "barberia", "cuidado"], ["personales"]],
+  [/PERFUMER/, ["perfumeria", "cuidado", "higiene"], ["personales"]],
+  [/\bUBER\b|CABIFY|\bDIDI\b|TAXI|REMIS/, ["taxi", "uber", "remis", "transporte"], ["transporte"]],
+  [/\bSUBE\b|SUBTE/, ["sube", "colectivo", "subte", "transporte"], ["transporte"]],
+  [/\bYPF\b|SHELL|AXION|\bPUMA\b|COMBUST/, ["nafta", "combustible"], ["transporte", "auto"]],
+  [/PEAJE|TELEPASE|AUTOPIST|ESTACIONAM|\bAUSA\b/, ["peaje", "estacionamiento"], ["transporte", "auto"]],
+  [/FARMA|DROGUER/, ["farmacia", "medicamento", "remedio"], ["salud"]],
+  [/OSDE|SWISS MEDICAL|GALENO|MEDICUS|OMINT/, ["prepaga", "obra social"], ["salud"]],
+  [/\bGYM\b|GIMNAS|MEGATLON|SPORTCLUB|SMART ?FIT/, ["gimnasio", "gym", "deporte"], ["salud"]],
+  [/SEGURO|ALLIANZ|SANCOR|ZURICH|MAPFRE/, ["seguro"], []],
+  [/EDENOR|EDESUR/, ["luz", "electricidad", "servicios"], ["hogar", "vivienda"]],
+  [/METROGAS|NATURGY/, ["gas", "servicios"], ["hogar", "vivienda"]],
+  [/FIBERTEL|TELECENTRO|\bFLOW\b|MOVISTAR|\bCLARO\b|TELECOM/, ["internet", "celular", "telefono", "servicios"], ["hogar", "vivienda"]],
+  [/FRAVEGA|MUSIMUNDO|CETROGAR|NALDO/, ["electrodomestico", "electronica", "tecnologia"], ["hogar", "vivienda"]],
+  [/EASY|SODIMAC|FERRETER|PINTURER/, ["mantenimiento", "arreglo", "ferreteria", "deco"], ["hogar", "vivienda"]],
+  [/PET ?SHOP|VETERINAR|PUPPIS/, ["mascota", "veterinaria"], []],
 ];
+const RUBRO_CARGO = [["impuesto", "tarjeta", "cargo", "comision", "interes"], ["financiero", "impuestos", "tarjeta"]];
 
-// Primero usa cómo categorizaste antes ese comercio; si no hay historial, las reglas.
-export function sugerirCategoria(mov, gastos, cats) {
-  const existe = (cat, sub) => cats.find((c) => c.id === cat)?.items.some((s) => s.id === sub);
-  if (mov.tipo === "cargo") {
-    if (existe("financiero", "tarjeta-credito")) return { cat: "financiero", sub: "tarjeta-credito", revisar: false };
-  } else {
-    const clave = claveComercio(mov.desc);
-    if (clave.length >= 3) {
-      for (let i = gastos.length - 1; i >= 0; i--) {
-        const g = gastos[i];
-        if (claveComercio(g.descripcion) === clave && existe(g.cat, g.sub)) return { cat: g.cat, sub: g.sub, revisar: false };
-      }
-      const regla = REGLAS.find(([re, cat, sub]) => re.test(clave) && existe(cat, sub));
-      if (regla) return { cat: regla[1], sub: regla[2], revisar: false };
-    }
+const normalizar = (s) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+// "seguro" encuentra "Seguros", pero "gas" no encuentra "Gastos".
+function contiene(nombre, palabra) {
+  const n = ` ${normalizar(nombre)} `;
+  return palabra.length >= 5 ? n.includes(` ${palabra}`) : n.includes(` ${palabra} `);
+}
+
+const primera = (lista, palabras) => {
+  for (const p of palabras) {
+    const x = lista.find((i) => contiene(i.label, p));
+    if (x) return x;
   }
-  const otros = cats.find((c) => c.id === "otros") || cats[cats.length - 1];
-  const sub = otros?.items.find((s) => s.id === "imprevistos") || otros?.items[0];
-  return { cat: otros?.id || "", sub: sub?.id || "", revisar: true };
+  return null;
+};
+
+export const faltaCategoria = (f, cats) => {
+  const cat = cats.find((c) => c.id === f.cat);
+  return !cat || (cat.items.length > 0 && !cat.items.some((s) => s.id === f.sub));
+};
+
+// 1) cómo categorizaste antes ese comercio, 2) rubro conocido, 3) queda vacío para elegir.
+export function sugerirCategoria(mov, gastos, cats) {
+  const existe = (g) => !faltaCategoria(g, cats);
+  const clave = claveComercio(mov.desc);
+  const previo = (cumple) => {
+    for (let i = gastos.length - 1; i >= 0; i--) if (existe(gastos[i]) && cumple(gastos[i])) return { cat: gastos[i].cat, sub: gastos[i].sub };
+    return null;
+  };
+  const incluye = (a, b) => b.length >= 5 && ` ${a} `.includes(` ${b} `);
+  if (clave.length >= 3) {
+    const igual = previo((g) => claveComercio(g.descripcion) === clave);
+    if (igual) return igual;
+  }
+  if (mov.tipo === "cargo") {
+    const cat = primera(cats, RUBRO_CARGO[1]);
+    return { cat: cat?.id || "", sub: (cat && primera(cat.items, RUBRO_CARGO[0])?.id) || "" };
+  }
+  const parecido = previo((g) => { const k = claveComercio(g.descripcion); return incluye(clave, k) || incluye(k, clave); });
+  if (parecido) return parecido;
+  const rubro = RUBROS.find(([re]) => re.test(clave));
+  if (!rubro) return { cat: "", sub: "" };
+  const sub = primera(cats.flatMap((c) => c.items.map((s) => ({ ...s, cat: c.id }))), rubro[1]);
+  if (sub) return { cat: sub.cat, sub: sub.id };
+  return { cat: primera(cats, rubro[2])?.id || "", sub: "" };
 }
 
 // ─── Armado de gastos y repetidos ─────────────────────────────────────────────
@@ -259,4 +291,49 @@ export function marcarRepetidos(filas, gastos) {
     if (g) usados.add(g.id);
     return { ...f, repetido: !!g };
   });
+}
+
+// ─── Cuotas futuras ───────────────────────────────────────────────────────────
+
+const IMPORTADO = /\((compra|resumen) \d\d\/\d\d\/\d\d\)$/;
+
+// Calcula lo que falta pagar a partir de la última cuota cargada. No guarda nada:
+// al importar el resumen siguiente, la cuota proyectada se reemplaza por la real.
+export function proyectarCuotas(gastos, hoy = new Date()) {
+  const actual = hoy.getFullYear() * 12 + hoy.getMonth();
+  const series = new Map(), ultimoResumen = {}, items = [];
+  for (const g of gastos) {
+    const mes = g.year * 12 + g.month;
+    if (IMPORTADO.test(g.descripcion || "")) ultimoResumen[g.medio_pago] = Math.max(ultimoResumen[g.medio_pago] ?? 0, mes);
+    if (!g.cuota_num || !g.cuota_total) continue;
+    // Misma compra: mismo comercio, medio, cantidad de cuotas y mes de inicio.
+    const clave = [g.medio_pago, claveComercio(g.descripcion), g.cuota_total, mes - g.cuota_num].join("|");
+    if (!series.has(clave)) series.set(clave, []);
+    series.get(clave).push({ g, mes });
+    if (mes > actual) items.push(crearCuota(g, mes, g.cuota_num, true));
+  }
+  for (const serie of series.values()) {
+    const ultima = Math.max(...serie.map((x) => x.g.cuota_num));
+    for (const { g, mes } of serie.filter((x) => x.g.cuota_num === ultima)) {
+      // Ya hay un resumen posterior sin esta compra: se canceló o se adelantó.
+      if ((ultimoResumen[g.medio_pago] ?? 0) > mes) continue;
+      for (let n = ultima + 1; n <= g.cuota_total; n++) {
+        const m = mes + n - ultima;
+        if (m >= actual) items.push(crearCuota(g, m, n, false));
+      }
+    }
+  }
+  const meses = new Map();
+  for (const it of items) {
+    if (!meses.has(it.mes)) meses.set(it.mes, { anio: Math.floor(it.mes / 12), mes: it.mes % 12, total: 0, items: [] });
+    const m = meses.get(it.mes);
+    m.total = redondear(m.total + it.monto);
+    m.items.push(it);
+  }
+  return [...meses.entries()].sort((a, b) => a[0] - b[0]).map(([, m]) => ({ ...m, items: m.items.sort((a, b) => b.monto - a.monto) }));
+}
+
+function crearCuota(g, mes, num, cargada) {
+  const desc = (g.descripcion || g.sub_label || "Cuota").replace(/\s*\((compra|resumen|USD)[^)]*\)/g, "").replace(/\s+\d+\/\d+$/, "");
+  return { mes, desc, num, total: g.cuota_total, monto: Number(g.monto), medio: g.medio_pago, cargada };
 }

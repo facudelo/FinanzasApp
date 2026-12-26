@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { leerLineasPdf } from "./leerPdf";
-import { parsearResumen, sugerirCategoria, descripcionGasto, marcarRepetidos, claveComercio } from "./resumenTarjeta";
+import { parsearResumen, sugerirCategoria, descripcionGasto, marcarRepetidos, claveComercio, faltaCategoria } from "./resumenTarjeta";
 
 const MARCAS = { visa: "Visa", mastercard: "Mastercard" };
 const plata = (n, moneda = "ARS") => `${moneda === "USD" ? "USD " : "$"}${n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -71,18 +71,19 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
     setFilas((fs) => fs.filter((f) => f.resumenId !== id));
   };
 
-  // La categoría elegida se aplica a todas las compras del mismo comercio.
+  // La categoría elegida se aplica a todas las compras del mismo comercio, o a todos los cargos.
   const cambiarCategoria = (fila, cat, sub) => {
     const clave = claveComercio(fila.desc);
-    setFilas((fs) => fs.map((f) => (f.id === fila.id || (clave.length >= 3 && f.tipo === fila.tipo && claveComercio(f.desc) === clave) ? { ...f, cat, sub, revisar: false } : f)));
+    setFilas((fs) => fs.map((f) => (f.id === fila.id || (f.tipo === fila.tipo && (f.tipo === "cargo" || (clave.length >= 3 && claveComercio(f.desc) === clave))) ? { ...f, cat, sub } : f)));
   };
 
   const elegidas = filas.filter((f) => f.incluir);
   const total = elegidas.reduce((s, f) => s + f.montoARS, 0);
   const sinTC = elegidas.some((f) => f.moneda === "USD" && !(f.tc > 0));
-  const aRevisar = filas.filter((f) => f.revisar).length;
+  const falta = (f) => faltaCategoria(f, cats);
+  const aRevisar = filas.filter((f) => f.incluir && falta(f)).length;
   const repetidas = filas.filter((f) => f.repetido).length;
-  const visibles = soloRevisar && aRevisar ? filas.filter((f) => f.revisar) : filas;
+  const visibles = soloRevisar && aRevisar ? filas.filter((f) => f.incluir && falta(f)) : filas;
 
   const guardar = async () => {
     setGuardando(true);
@@ -140,7 +141,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
                       <span>{f.fecha ? fechaCorta(f.fecha) : "Cargo del resumen"}</span>
                       {f.cuota && <span style={chip(C.purple)}>cuota {f.cuota.num}/{f.cuota.total}</span>}
                       {f.repetido && <span style={chip(C.amber)}>ya cargado</span>}
-                      {f.revisar && <span style={chip(C.purple)}>sin categorizar</span>}
+                      {falta(f) && <span style={chip(C.purple)}>{f.cat ? "elegí la subcategoría" : "sin categorizar"}</span>}
                     </div>
                   </div>
                   <div style={{ flex: "1 1 95px", textAlign: "right", fontSize: 12, fontWeight: 600, color: f.montoARS < 0 ? C.green : C.t }}>
@@ -148,10 +149,12 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
                     {f.moneda === "USD" && <div style={{ fontSize: 10, fontWeight: 400, color: C.t3 }}>{plata(f.monto, "USD")}</div>}
                   </div>
                   <div style={{ display: "flex", gap: 5, flex: "2 1 230px", minWidth: 0 }}>
-                    <select aria-label="Categoría" style={chico} value={f.cat} onChange={(e) => cambiarCategoria(f, e.target.value, cats.find((c) => c.id === e.target.value)?.items[0]?.id || "")}>
+                    <select aria-label="Categoría" style={chico} value={f.cat} onChange={(e) => { const its = cats.find((c) => c.id === e.target.value)?.items || []; cambiarCategoria(f, e.target.value, its.length === 1 ? its[0].id : ""); }}>
+                      <option value="" disabled>Categoría...</option>
                       {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                     </select>
                     <select aria-label="Subcategoría" style={chico} value={f.sub} onChange={(e) => cambiarCategoria(f, f.cat, e.target.value)}>
+                      <option value="" disabled>Subcategoría...</option>
                       {(cat?.items || []).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                     </select>
                   </div>
@@ -162,7 +165,7 @@ export default function ImportarResumen({ gastos, cats, tc, C, inp, sel, Btn, Mo
           {sinTC && <div style={{ fontSize: 12, color: C.red }}>Completá el valor del dólar para importar los consumos en USD.</div>}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <span style={{ fontSize: 12, color: C.t2 }}>{elegidas.length} seleccionados · <b style={{ color: C.t }}>{plata(total)}</b></span>
-            <Btn primary onClick={guardar} disabled={guardando || leyendo || !elegidas.length || sinTC}>{guardando ? "Guardando..." : `Importar ${elegidas.length} gastos`}</Btn>
+            <Btn primary onClick={guardar} disabled={guardando || leyendo || !elegidas.length || sinTC || aRevisar > 0}>{guardando ? "Guardando..." : aRevisar > 0 ? `Falta categorizar ${aRevisar}` : `Importar ${elegidas.length} gastos`}</Btn>
           </div>
         </>}
       </div>

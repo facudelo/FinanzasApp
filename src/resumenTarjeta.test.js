@@ -1,4 +1,4 @@
-import { parsearResumen, parsearImporte, agruparEnLineas, claveComercio, sugerirCategoria, descripcionGasto, marcarRepetidos } from "./resumenTarjeta";
+import { parsearResumen, parsearImporte, agruparEnLineas, claveComercio, sugerirCategoria, descripcionGasto, marcarRepetidos, proyectarCuotas } from "./resumenTarjeta";
 
 // Cada línea es una lista de [x, texto]. Datos inventados con la forma de los resúmenes reales.
 const lineas = (filas) => agruparEnLineas(filas.flatMap((f, i) => f.map(([x, str]) => ({ str, width: str.length * 4, transform: [1, 0, 0, 1, x, 800 - i * 10] }))));
@@ -37,10 +37,10 @@ const MASTER = [
 ];
 
 const cats = [
-  { id: "alimentacion", items: [{ id: "supermercado" }, { id: "restaurante" }] },
-  { id: "salud", items: [{ id: "medicamentos" }] },
-  { id: "financiero", items: [{ id: "tarjeta-credito" }] },
-  { id: "otros", items: [{ id: "regalos" }, { id: "imprevistos" }] },
+  { id: "c1", label: "Hogar", items: [{ id: "s1", label: "Gastos comunes" }, { id: "s2", label: "Gas" }] },
+  { id: "c2", label: "Comida", items: [{ id: "s3", label: "Súper" }, { id: "s4", label: "Verdulería" }] },
+  { id: "c3", label: "Financiero", items: [{ id: "s5", label: "Seguros" }, { id: "s6", label: "Impuestos" }] },
+  { id: "c4", label: "Otros", items: [{ id: "s7", label: "Peluquería" }, { id: "s8", label: "Suscripciones" }] },
 ];
 
 test("importes argentinos", () => {
@@ -85,15 +85,52 @@ test("rechaza PDF escaneados o desconocidos", () => {
   expect(() => parsearResumen(lineas([[[10, "Otra cosa"]]]))).toThrow("No reconozco");
 });
 
-test("categorías: primero el historial, después reglas, después sin categorizar", () => {
-  const mov = (desc, tipo = "consumo") => ({ desc, tipo });
-  const historial = [{ descripcion: "MERPAGO*KIOSCO 3 (compra 01/10/22)", cat: "otros", sub: "regalos" }];
-  expect(claveComercio("MERPAGO*KIOSCO 8812")).toBe("KIOSCO");
-  expect(sugerirCategoria(mov("MERPAGO*KIOSCO 9"), historial, cats)).toEqual({ cat: "otros", sub: "regalos", revisar: false });
-  expect(sugerirCategoria(mov("COTO SUC 12"), [], cats)).toEqual({ cat: "alimentacion", sub: "supermercado", revisar: false });
-  expect(sugerirCategoria(mov("FARMACIA SOL"), [], cats)).toEqual({ cat: "salud", sub: "medicamentos", revisar: false });
-  expect(sugerirCategoria(mov("ALGO RARO"), [], cats)).toEqual({ cat: "otros", sub: "imprevistos", revisar: true });
-  expect(sugerirCategoria(mov("PERC IIBB", "cargo"), [], cats)).toEqual({ cat: "financiero", sub: "tarjeta-credito", revisar: false });
+describe("categorías propias del usuario", () => {
+  const sugerir = (desc, historial = [], tipo = "consumo") => sugerirCategoria({ desc, tipo }, historial, cats);
+  test("busca por nombre, no por id", () => {
+    expect(sugerir("COTO SUC 12")).toEqual({ cat: "c2", sub: "s3" });
+    expect(sugerir("ANTHROPIC* CLAUD")).toEqual({ cat: "c4", sub: "s8" });
+    expect(sugerir("METROGAS")).toEqual({ cat: "c1", sub: "s2" });
+    expect(sugerir("PERC IIBB", [], "cargo")).toEqual({ cat: "c3", sub: "s6" });
+  });
+  test("si solo coincide la categoría, deja elegir la subcategoría", () => {
+    expect(sugerir("RAPPI")).toEqual({ cat: "c2", sub: "" });
+  });
+  test("lo desconocido queda vacío, nunca en Peluquería", () => {
+    expect(sugerir("ALGO RARO")).toEqual({ cat: "", sub: "" });
+  });
+  test("el historial manda sobre las reglas", () => {
+    expect(claveComercio("MERPAGO*KIOSCO 8812")).toBe("KIOSCO");
+    expect(sugerir("COTO SUC 12", [{ descripcion: "COTO SUC 3 (compra 01/10/22)", cat: "c1", sub: "s1" }])).toEqual({ cat: "c1", sub: "s1" });
+    expect(sugerir("NETFLIX.COM", [{ descripcion: "netflix", cat: "c1", sub: "s1" }])).toEqual({ cat: "c1", sub: "s1" });
+    expect(sugerir("PERC IIBB", [{ descripcion: "PERC IIBB (resumen 02/10/24)", cat: "c3", sub: "s5" }], "cargo")).toEqual({ cat: "c3", sub: "s5" });
+  });
+});
+
+describe("cuotas futuras", () => {
+  const hoy = new Date(2026, 11, 26);
+  const g = (month, num, extra) => ({ year: 2026, month, monto: 1000, medio_pago: "visa", descripcion: "TIENDA (compra 01/10/26)", cuota_num: num, cuota_total: 4, ...extra });
+  const ver = (gastos) => proyectarCuotas(gastos, hoy).map((m) => [m.anio, m.mes, m.total, m.items.map((i) => `${i.num}${i.cargada ? "c" : "p"}`).join()]);
+
+  test("proyecta las que faltan cruzando de año", () => {
+    expect(ver([g(11, 2)])).toEqual([[2027, 0, 1000, "3p"], [2027, 1, 1000, "4p"]]);
+  });
+  test("al importar el resumen siguiente no se duplica", () => {
+    expect(ver([g(11, 2), g(0, 3, { year: 2027 })])).toEqual([[2027, 0, 1000, "3c"], [2027, 1, 1000, "4p"]]);
+  });
+  test("las cargadas a mano por adelantado se cuentan una vez", () => {
+    const manual = [1, 2, 3, 4].map((n) => g((9 + n) % 12, n, { year: n < 3 ? 2026 : 2027, descripcion: `TV ${n}/4` }));
+    expect(ver(manual)).toEqual([[2027, 0, 1000, "3c"], [2027, 1, 1000, "4c"]]);
+  });
+  test("dos compras iguales se proyectan las dos", () => {
+    expect(ver([g(11, 3), g(11, 3)])).toEqual([[2027, 0, 2000, "4p,4p"]]);
+  });
+  test("si un resumen posterior ya no la trae, deja de proyectarla", () => {
+    expect(ver([g(10, 2), { year: 2026, month: 11, monto: 5, medio_pago: "visa", descripcion: "OTRA (compra 01/12/26)" }])).toEqual([]);
+  });
+  test("no muestra cuotas terminadas ni de meses pasados", () => {
+    expect(ver([g(11, 4), g(1, 1)])).toEqual([]);
+  });
 });
 
 describe("repetidos", () => {

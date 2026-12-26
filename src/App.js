@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from "react";
 import { fetchAllRows } from "./fetchAllRows";
 import ImportarResumen from "./ImportarResumen";
+import CuotasFuturas from "./CuotasFuturas";
 import { supabase } from "./supabase";
 
 const ICONS = {
@@ -2143,7 +2144,7 @@ function Dashboard({ session }) {
             {id:"dashboard",label:"Dashboard",labelMobile:"Inicio",icon:"home",tabs:["dashboard"]},
             {id:"cargar",label:"Cargar",labelMobile:"Cargar",icon:"zap",tabs:["gastos","ingresos"]},
             {id:"inversiones",label:"Inversiones",labelMobile:"Inversiones",icon:"trend",tabs:["inversiones"]},
-            {id:"reportes",label:"Reportes",labelMobile:"Reportes",icon:"activity",tabs:["reporte","gráficos","inflación","dólar"]},
+            {id:"reportes",label:"Reportes",labelMobile:"Reportes",icon:"activity",tabs:["reporte","cuotas","gráficos","inflación","dólar"]},
             {id:"config",label:"Config",labelMobile:"Config",icon:"tool",tabs:["categorías","presupuesto","medios","tipos","ayuda"]},
           ].map(group=>{
             const isActive=group.tabs.includes(tab);
@@ -2176,7 +2177,7 @@ function Dashboard({ session }) {
             {id:"dashboard",tabs:["dashboard"]},
             {id:"cargar",tabs:["gastos","ingresos"]},
             {id:"inversiones",tabs:["inversiones"]},
-            {id:"reportes",tabs:["reporte","gráficos","inflación","dólar"]},
+            {id:"reportes",tabs:["reporte","cuotas","gráficos","inflación","dólar"]},
             {id:"config",tabs:["categorías","presupuesto","medios","tipos","ayuda"]},
           ];
           const activeGroup=groups.find(g=>g.tabs.includes(tab));
@@ -2184,7 +2185,7 @@ function Dashboard({ session }) {
           const TAB_LABELS={
             "gráficos":"📊 Gráficos","inflación":"📈 Inflación","dólar":"💵 Dólar",
             "medios":"💳 Medios","tipos":"📋 Tipos ingreso","ayuda":"❓ Ayuda",
-            "reporte":"Reporte","gastos":"Gastos","ingresos":"Ingresos",
+            "reporte":"Reporte","cuotas":"💳 Cuotas","gastos":"Gastos","ingresos":"Ingresos",
             "categorías":"Categorías","presupuesto":"Presupuesto","inversiones":"💰 Inversiones"
           };
           return(
@@ -3253,6 +3254,7 @@ function Dashboard({ session }) {
           })()}
 
         </>}
+        {tab==="cuotas"&&<CuotasFuturas gastos={gastos} medios={mediosTodos} meses={MONTHS} C={C} formato={n=>fmtH(n,currency,tc)}/>}
         {tab==="reporte"&&<>
           <div style={{fontSize:14,fontWeight:500,marginBottom:16}}>Reporte — {viewMode==="year"?selYear:`${MONTHS[selMonth]} ${selYear}`}</div>
           {viewMode==="year"&&<div style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,overflow:"hidden",marginBottom:16}}>
