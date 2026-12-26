@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from "react";
 import { fetchAllRows } from "./fetchAllRows";
+import ImportarResumen from "./ImportarResumen";
 import { supabase } from "./supabase";
 
 const ICONS = {
@@ -622,6 +623,7 @@ function Dashboard({ session }) {
 
   // ─── IMPORTAR CSV ─────────────────────────────────────────────────────────
   const [csvModal,setCsvModal]=useState(false);
+  const [resumenModal,setResumenModal]=useState(false);
   const [csvRows,setCsvRows]=useState([]);
   const [csvMapped,setCsvMapped]=useState([]);
   const [csvLoading,setCsvLoading]=useState(false);
@@ -1897,6 +1899,27 @@ function Dashboard({ session }) {
     setCsvModal(false);setCsvRows([]);setCsvMapped([]);setCsvSaving(false);
   };
 
+  // ─── IMPORTAR RESUMEN DE TARJETA (PDF) ────────────────────────────────────
+  const guardarResumenTarjeta=async(movs)=>{
+    const filas=movs.map(m=>{
+      const cat=cats.find(c=>c.id===m.cat);
+      const sub=cat?.items.find(s=>s.id===m.sub);
+      // Fecha de vencimiento: al editar un gasto, el mes se recalcula desde la fecha
+      const d=new Date(m.vencimiento+"T12:00:00");
+      return{user_id:userId,year:d.getFullYear(),month:d.getMonth(),cat:cat?.id,sub:sub?.id||"",monto:m.montoARS,descripcion:m.descripcion,medio_pago:m.medio,fecha:d.toLocaleDateString("es-AR"),tc_at_time:m.moneda==="USD"?m.tc:tc,cat_label:cat?.label,sub_label:sub?.label,sub_icon:sub?.icon,cat_color:cat?.color,cat_icon:cat?.icon,
+        cuota_grupo:m.cuota?`resumen-${m.id}`:null,cuota_num:m.cuota?.num??null,cuota_total:m.cuota?.total??null};
+    });
+    const {data:saved,error}=await supabase.from("gastos").insert(filas).select();
+    if(error){toast("No se importó ningún gasto: "+error.message,"error",6000);return false;}
+    if(saved)setGastos(gs=>[...gs,...saved]);
+    const ultimo=filas.reduce((a,b)=>b.year*12+b.month>a.year*12+a.month?b:a);
+    setSelYear(ultimo.year);setSelMonth(ultimo.month);
+    addChangeLog("Importación de resumen",`${filas.length} gastos de tarjeta importados`);
+    toast(`✓ ${filas.length} gastos importados`,"success");
+    setResumenModal(false);
+    return true;
+  };
+
   // ─── COMPARTIR MES ────────────────────────────────────────────────────────
   const generarShareUrl=()=>{
     const resumen={
@@ -2650,6 +2673,7 @@ function Dashboard({ session }) {
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               <Btn small onClick={exportarCSV}>⬇ CSV</Btn>
               <Btn small onClick={exportarXLSX}>⬇ XLSX</Btn>
+              <Btn small onClick={()=>setResumenModal(true)}>💳 Importar resumen PDF</Btn>
               <Btn small onClick={()=>setCsvModal(true)}>⬆ Importar CSV</Btn>
               <Btn small onClick={()=>setRecurrentesModal(true)}>↻ Recurrentes</Btn>
               <Btn primary onClick={()=>setShowForm(!showForm)}>+ Nuevo gasto</Btn>
@@ -5413,6 +5437,8 @@ function Dashboard({ session }) {
       </Modal>}
 
       {/* ─── MODAL IMPORTAR CSV BANCARIO ─── */}
+      {resumenModal&&<ImportarResumen gastos={gastos} cats={cats} tc={tc} C={C} inp={inp} sel={sel} Btn={Btn} Modal={Modal} onGuardar={guardarResumenTarjeta} onClose={()=>setResumenModal(false)}/>}
+
       {csvModal&&<Modal title="⬆ Importar extracto bancario (CSV)" onClose={()=>{setCsvModal(false);setCsvMapped([]);setCsvError("");}} wide>
         <div style={{display:"flex",flexDirection:"column",gap:16}}>
           <div style={{background:C.bg3,borderRadius:8,padding:"10px 14px",fontSize:12,color:C.t2}}>
