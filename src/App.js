@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useDeferredValue, useRef } from "react";
+import { fetchAllRows } from "./fetchAllRows";
 import { supabase } from "./supabase";
 
 const ICONS = {
@@ -579,14 +580,7 @@ function Dashboard({ session }) {
   const [editSubId,setEditSubId]=useState(null);
   const [budgetModal,setBudgetModal]=useState(false);
   const [budgetDraft,setBudgetDraft]=useState({});
-  const [aiModal,setAiModal]=useState(false);
-  const [aiLoading,setAiLoading]=useState(false);
-  const [aiResponse,setAiResponse]=useState("");
-  const [aiQ,setAiQ]=useState("Análisis general");
   const [ayudaStep,setAyudaStep]=useState(0);
-  const [ayudaQ,setAyudaQ]=useState("");
-  const [ayudaResp,setAyudaResp]=useState("");
-  const [ayudaLoading,setAyudaLoading]=useState(false);
   // Alertas descartadas — se resetean al recargar la página
   const [dismissedAlerts,setDismissedAlerts]=useState(()=>{
     try{return new Set(JSON.parse(sessionStorage.getItem("fa_dismissed_alerts")||"[]"));}catch{return new Set();}
@@ -710,11 +704,7 @@ function Dashboard({ session }) {
   const [editActivoId,setEditActivoId]=useState(null);
   const [editPrecioActual,setEditPrecioActual]=useState("");
   const [editPrecioModal,setEditPrecioModal]=useState(false);
-  const [invSubTab,setInvSubTab]=useState("saldos"); // "saldos" | "activos" | "historial" | "analisis" | "noticias"
-  const [noticiasData,setNoticiasData]=useState(null);
-  const [noticiasLoading,setNoticiasLoading]=useState(false);
-  const [consejosData,setConsejosData]=useState("");
-  const [consejosLoading,setConsejosLoading]=useState(false);
+  const [invSubTab,setInvSubTab]=useState("saldos"); // "saldos" | "activos" | "historial" | "analisis"
 
   // Array completo: fijos + custom. Se usa en todos los selects de la app.
   const mediosTodos=useMemo(()=>[...MEDIOS_PAGO_BASE,...mediosExtra],[mediosExtra]);
@@ -739,13 +729,14 @@ function Dashboard({ session }) {
 
   const loadData=useCallback(async()=>{
     setLoading(true);
-    const [{data:gData},{data:iData},{data:invData},{data:saldosData},{data:activosData}]=await Promise.all([
-      supabase.from("gastos").select("*").eq("user_id",userId),
-      supabase.from("ingresos").select("*").eq("user_id",userId),
-      supabase.from("inversiones").select("*").eq("user_id",userId),
+    const [{data:gData,error:gError},{data:iData,error:iError},{data:invData,error:invLoadError},{data:saldosData},{data:activosData}]=await Promise.all([
+      fetchAllRows(supabase,"gastos",userId),
+      fetchAllRows(supabase,"ingresos",userId),
+      fetchAllRows(supabase,"inversiones",userId),
       supabase.from("inv_saldos").select("*").eq("user_id",userId).order("anio").order("mes"),
       supabase.from("inv_activos").select("*").eq("user_id",userId).eq("activo",true).order("created_at"),
     ]);
+    if(gError||iError||invLoadError)toast("No se pudieron cargar todos los datos. Recargá la página antes de usar los totales.","error",8000);
     if(gData)setGastos(gData);
     if(iData)setIngresos(iData);
     if(invData)setInversiones(invData);
@@ -774,7 +765,7 @@ function Dashboard({ session }) {
       if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
       if(e.key==="n"||e.key==="N"){e.preventDefault();setQuickModal(true);setQuickType("gasto");setQuickError("");setQuickOk(false);}
       if(e.key==="i"||e.key==="I"){e.preventDefault();setQuickModal(true);setQuickType("ingreso");setQuickError("");setQuickOk(false);}
-      if(e.key==="Escape"){setQuickModal(false);setAiModal(false);setAiCargaModal(false);setFabOpen(false);}
+      if(e.key==="Escape"){setQuickModal(false);setFabOpen(false);}
       if(e.key==="ArrowLeft"&&!e.shiftKey){e.preventDefault();setSelMonth(m=>{if(m===0){setSelYear(y=>y-1);return 11;}return m-1;});}
       if(e.key==="ArrowRight"&&!e.shiftKey){e.preventDefault();setSelMonth(m=>{if(m===11){setSelYear(y=>y+1);return 0;}return m+1;});}
     };
@@ -900,7 +891,6 @@ function Dashboard({ session }) {
   const ai=viewMode==="year"?yearIngresos:viewMode==="range"?rangeIngresos:monthIngresos;
   const totG=ad.reduce((s,x)=>s+Number(x.monto),0);
   const totI=ai.reduce((s,x)=>s+Number(x.monto),0);
-  const bal=totI-totG;
   const savRate=totI>0?Math.round(((totI-totG)/totI)*100):0;
 
   // ─── INVERSIONES COMPUTED ────────────────────────────────────────────────
@@ -1278,70 +1268,6 @@ function Dashboard({ session }) {
       else setInflError("Sin datos de inflación disponibles.");
     }catch(e){ setInflError("Error al obtener IPC: "+e.message); }
     setInflLoading(false);
-  };
-
-  const fetchNoticias=async()=>{
-    if(noticiasData) return;
-    setNoticiasLoading(true);
-    try{
-      // 1. Datos reales de APIs argentinas
-      const [rBlue,rOficial,rMerval]=await Promise.all([
-        fetch("https://dolarapi.com/v1/dolares/blue").then(r=>r.json()).catch(()=>null),
-        fetch("https://dolarapi.com/v1/dolares/oficial").then(r=>r.json()).catch(()=>null),
-        fetch("https://api.argentinadatos.com/v1/finanzas/indices/inflacion").then(r=>r.json()).catch(()=>null),
-      ]);
-      const inflActual=Array.isArray(rMerval)?rMerval[rMerval.length-1]:null;
-      const inflAnterior=Array.isArray(rMerval)&&rMerval.length>1?rMerval[rMerval.length-2]:null;
-      const indicadores=[
-        {nombre:"Dólar Blue",valor:rBlue?.venta?`$${rBlue.venta.toLocaleString("es-AR")}`:tcAuto?`$${tcAuto.toLocaleString("es-AR")}`:"—",variacion:rBlue?.venta&&rBlue?.compra?`Compra $${rBlue.compra.toLocaleString("es-AR")}`:"",positivo:true},
-        {nombre:"Dólar Oficial BNA",valor:rOficial?.venta?`$${rOficial.venta.toLocaleString("es-AR")}`:tc?`$${tc.toLocaleString("es-AR")}`:"—",variacion:rOficial?.compra?`Compra $${rOficial.compra.toLocaleString("es-AR")}`:"",positivo:true},
-        {nombre:"Inflación mensual",valor:inflActual?.valor!=null?`${inflActual.valor}%`:"—",variacion:inflActual&&inflAnterior?`Ant: ${inflAnterior.valor}% (${inflActual.fecha?.slice(0,7)||""})`:inflActual?.fecha?.slice(0,7)||"",positivo:inflActual?.valor!=null&&inflActual.valor<5},
-        {nombre:"Brecha cambiaria",valor:rBlue?.venta&&rOficial?.venta?`${Math.round(((rBlue.venta/rOficial.venta)-1)*100)}%`:"—",variacion:"Blue vs Oficial",positivo:false},
-      ];
-
-      // 2. IA solo para noticias/análisis (no genera números)
-      const prompt=`Sos un analista financiero de Argentina. Generá 5 noticias financieras recientes y relevantes de Argentina (${new Date().toLocaleDateString("es-AR")}).
-
-IMPORTANTE: NO inventes cotizaciones, precios ni números específicos. Solo describí hechos, tendencias y contexto.
-
-Respondé SOLO con JSON válido sin markdown:
-{"noticias":[{"titulo":"...","resumen":"...","categoria":"Macro|Mercados|BCRA|Inversiones|Bonos|Sector","impacto":"positivo|negativo|neutral"},{"titulo":"...","resumen":"...","categoria":"...","impacto":"..."},{"titulo":"...","resumen":"...","categoria":"...","impacto":"..."},{"titulo":"...","resumen":"...","categoria":"...","impacto":"..."},{"titulo":"...","resumen":"...","categoria":"...","impacto":"..."}]}`;
-      const r=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:prompt}],max_tokens:800,temperature:0.5})});
-      const j=await r.json();
-      const raw=j.choices?.[0]?.message?.content||"{}";
-      const clean=raw.replace(/```json|```/g,"").trim();
-      const aiData=JSON.parse(clean);
-      setNoticiasData({indicadores,noticias:aiData.noticias||[]});
-    }catch(e){setNoticiasData({error:"Error al cargar: "+e.message});}
-    setNoticiasLoading(false);
-  };
-
-  const fetchConsejos=async()=>{
-    if(consejosData) return;
-    setConsejosLoading(true);
-    try{
-      const ultimosPorPlat=invSaldos.reduce((acc,s)=>{const p=s.plataforma;if(!acc[p]||acc[p].anio<s.anio||(acc[p].anio===s.anio&&acc[p].mes<s.mes))acc[p]=s;return acc;},{});
-      const totalFondosARS=Object.values(ultimosPorPlat).reduce((s,x)=>{const v=Number(x.saldo);return s+(x.moneda==="USD"?v*(x.tc_at_time||tc):v);},0);
-      const totalActivosARS=invActivos.reduce((s,a)=>s+valorActualARS(a),0);
-      const carteraDesc=invActivos.length>0?invActivos.map(a=>`${a.nombre} (${a.ticker||""}) en ${a.plataforma}: ${a.cantidad} unidades`).join(", "):"Sin activos individuales";
-      const fondosDesc=Object.entries(ultimosPorPlat).map(([p,s])=>`${p}: $${Number(s.saldo).toLocaleString("es-AR")} ${s.moneda}`).join(", ")||"Sin fondos cargados";
-      const prompt=`Sos un asesor financiero especializado en Argentina. El usuario tiene la siguiente cartera:
-
-Fondos/saldos: ${fondosDesc}
-Total fondos (ARS): $${totalFondosARS.toLocaleString("es-AR")}
-Activos individuales: ${carteraDesc}  
-Total activos (ARS): $${totalActivosARS.toLocaleString("es-AR")}
-Tasa inversión mensual: ${savRateReal}% de sus ingresos
-TC actual: $${tc.toLocaleString("es-AR")}
-
-Contexto Argentina ${new Date().getFullYear()}: inflación elevada, brecha cambiaria, tasas de interés reales negativas históricamente, CEDEARs como cobertura, bonos soberanos volátiles.
-
-Dá 4 consejos de inversión concretos y accionables para Argentina en este momento. Sé directo, específico para el perfil mostrado. Mencioná instrumentos reales (plazos fijos UVA, FCI, CEDEARs, ON, T+1, etc). Máximo 200 palabras. Formato: 4 bullets concisos.`;
-      const r=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:prompt}],max_tokens:500,temperature:0.6})});
-      const j=await r.json();
-      setConsejosData(j.choices?.[0]?.message?.content||"No se pudieron generar consejos.");
-    }catch(e){setConsejosData("Error al obtener consejos: "+e.message);}
-    setConsejosLoading(false);
   };
 
   // ─── FETCH TC HISTÓRICO (argentinadatos.com) ──────────────────────────────
@@ -2047,44 +1973,6 @@ Dá 4 consejos de inversión concretos y accionables para Argentina en este mome
     a.click();URL.revokeObjectURL(url);
   };
 
-  const buildCtx=()=>{
-    const lines=[
-      `Período: ${viewMode==="year"?`Año ${selYear}`:`${MONTHS[selMonth]} ${selYear}`}`,
-      `Ingresos: $${totI.toLocaleString("es-AR")}`,`Gastos: $${totG.toLocaleString("es-AR")}`,
-      `Balance: $${bal.toLocaleString("es-AR")}`,`Tasa de ahorro: ${savRate}%`,`\nGastos por categoría:`,
-    ];
-    cats.forEach(c=>{
-      const v=byCat[c.id]||0;
-      if(v>0){
-        lines.push(`  - ${c.label}: $${v.toLocaleString("es-AR")} (${totG>0?Math.round((v/totG)*100):0}%)`);
-        const b=budgets[c.id];
-        if(b)lines.push(`    Presupuesto cat: $${b.toLocaleString("es-AR")} | ${Math.round((v/b)*100)}%`);
-        c.items.forEach(s=>{
-          const key=`${c.id}|${s.id}`;
-          const sv=bySub[key]||0;
-          const sb=budgets[key];
-          if(sv>0||sb){lines.push(`    · ${s.label}: $${sv.toLocaleString("es-AR")}${sb?` / presup $${sb.toLocaleString("es-AR")} (${Math.round((sv/sb)*100)}%)`:""}`);}
-        });
-      }
-    });
-    if(hormiga.length>0){lines.push(`\nGastos hormiga:`);hormiga.forEach(h=>lines.push(`  - ${h.subLabel}: ${h.count} txs, $${h.total.toLocaleString("es-AR")}`));}
-    const medioTop=mediosTodos.filter(m=>byMedio[m.id]>0).sort((a,b)=>byMedio[b.id]-byMedio[a.id]);
-    if(medioTop.length>0){lines.push(`\nMedios de pago más usados:`);medioTop.forEach(m=>lines.push(`  - ${m.label}: $${byMedio[m.id].toLocaleString("es-AR")}`));}
-    return lines.join("\n");
-  };
-
-  const [aiChart,setAiChart]=useState(null);
-  const [aiCargaModal,setAiCargaModal]=useState(false);
-  const [aiCargaTab,setAiCargaTab]=useState("texto"); // "texto" | "imagen" | "bulk" | "excel"
-  const [aiCargaText,setAiCargaText]=useState("");
-  const [aiCargaBulk,setAiCargaBulk]=useState("");
-  const [aiCargaLoading,setAiCargaLoading]=useState(false);
-  const [aiCargaResult,setAiCargaResult]=useState(null); // objeto o array
-  const [aiCargaImageB64,setAiCargaImageB64]=useState(null);
-  const [aiCargaImageName,setAiCargaImageName]=useState("");
-  const [aiCargaExcelName,setAiCargaExcelName]=useState("");
-  const [aiCargaExcelPreview,setAiCargaExcelPreview]=useState([]); // filas crudas para preview
-
   // ─── EDITAR GASTO ─────────────────────────────────────────────────────────
   const [editGasto,setEditGasto]=useState({open:false,draft:null,loading:false,error:""});
   const editGastoModal=editGasto.open;
@@ -2109,32 +1997,6 @@ Dá 4 consejos de inversión concretos y accionables para Argentina en este mome
   const [quickOk,setQuickOk]=useState(false);
   const [fabOpen,setFabOpen]=useState(false);
 
-  // OR_KEY removida del frontend — las llamadas a Gemini van a /api/ai (proxy seguro)
-
-  // ─── AI CARGA INTELIGENTE ──────────────────────────────────────────────────
-  const buildCargaPrompt=(text)=>{
-    const catList=cats.map(c=>`${c.id} (${c.label}): ${c.items.map(s=>`${s.id} (${s.label})`).join(", ")}`).join("\n");
-    const mediosList=mediosTodos.map(m=>`${m.id} (${m.label})`).join(", ");
-    return `Sos un asistente de finanzas personales para Argentina. El usuario describe un gasto y vos lo clasificás automáticamente.\n\nCategorías disponibles:\n${catList}\n\nMedios de pago disponibles: ${mediosList}\n\nTexto del usuario: "${text}"\n\nRespondé SOLO con JSON válido, sin markdown ni texto extra:\n{"monto":0,"descripcion":"","cat":"","cat_label":"","sub":"","sub_label":"","medio_pago":"efectivo","medio_label":"","confianza":0.9,"nota":""}`;
-  };
-
-  const buildBulkPrompt=(text)=>{
-    const catList=cats.map(c=>`${c.id} (${c.label}): ${c.items.map(s=>`${s.id} (${s.label})`).join(", ")}`).join("\n");
-    return `Sos un asistente de finanzas personales para Argentina. Interpretá cada línea como un gasto separado.\n\nCategorías disponibles:\n${catList}\nMedios de pago disponibles: ${mediosTodos.map(m=>`${m.id} (${m.label})`).join(", ")}\n\nLista de gastos (una por línea):\n${text}\n\nRespondé SOLO con JSON array válido (sin markdown ni texto extra):\n[{"monto":0,"descripcion":"","cat":"","cat_label":"","sub":"","sub_label":"","medio_pago":"efectivo","medio_label":"","confianza":0.9}]`;
-  };
-
-  const buildImagePrompt=()=>{
-    const catList=cats.map(c=>`${c.id} (${c.label}): ${c.items.map(s=>`${s.id} (${s.label})`).join(", ")}`).join("\n");
-    return `Analizá este ticket, factura o imagen de gasto. Si hay múltiples ítems o rubros claramente distintos (ej: supermercado con carnes, lácteos, limpieza), separá cada uno en un objeto distinto. Si es un gasto único o no se puede separar con claridad, devolvé un array de un solo elemento.\n\nCategorías disponibles:\n${catList}\nMedios de pago disponibles: ${mediosTodos.map(m=>`${m.id} (${m.label})`).join(", ")}\n\nRespondé SOLO con JSON array válido (sin markdown ni texto extra), un objeto por gasto:\n[{"monto":0,"descripcion":"","cat":"","cat_label":"","sub":"","sub_label":"","medio_pago":"efectivo","medio_label":"","confianza":0.9,"comercio":"","nota":""}]`;
-  };
-
-  const buildExcelPrompt=(rows)=>{
-    const catList=cats.map(c=>`${c.id} (${c.label}): ${c.items.map(s=>`${s.id} (${s.label})`).join(", ")}`).join("\n");
-    const mediosList=mediosTodos.map(m=>`${m.id} (${m.label})`).join(", ");
-    const rowsText=rows.map((r,i)=>`Fila ${i+1}: ${Object.entries(r).map(([k,v])=>`${k}=${v}`).join(" | ")}`).join("\n");
-    return `Sos un asistente de finanzas personales para Argentina. Analizá estas filas de una planilla de gastos y clasificá cada una.\n\nIMPORTANTE sobre fechas: Intentá detectar la columna de fecha (puede llamarse "fecha", "date", "día", "Fecha", etc.) y preservá el valor exacto. Si la fecha está en formato Excel numérico (ej: 45678), convertila a DD/MM/AAAA. Si no hay fecha, usá null.\n\nCategorías disponibles:\n${catList}\n\nMedios de pago disponibles: ${mediosList}\n\nFilas de la planilla:\n${rowsText}\n\nRespondé SOLO con JSON array válido (sin markdown ni texto extra), una fila = un objeto:\n[{"monto":0,"descripcion":"","cat":"","cat_label":"","sub":"","sub_label":"","medio_pago":"efectivo","medio_label":"","fecha":"DD/MM/AAAA","confianza":0.9}]`;
-  };
-
   const loadSheetJS=()=>new Promise((res,rej)=>{
     if(window.XLSX){res(window.XLSX);return;}
     const s=document.createElement("script");
@@ -2144,293 +2006,6 @@ Dá 4 consejos de inversión concretos y accionables para Argentina en este mome
     document.head.appendChild(s);
   });
 
-  const parseExcel=async(file)=>{
-    if(!file)return;
-    setAiCargaExcelName(file.name);
-    setAiCargaResult(null);
-    setAiCargaLoading(true);
-    try{
-      const XLSX=await loadSheetJS();
-      const ab=await file.arrayBuffer();
-      const wb=XLSX.read(ab,{type:"array",cellDates:true});
-      const sheetName=wb.SheetNames[0];
-      const ws=wb.Sheets[sheetName];
-      const rows=XLSX.utils.sheet_to_json(ws,{defval:""});
-      if(!rows.length){setAiCargaResult({error:"El archivo no tiene datos."});setAiCargaLoading(false);return;}
-      // Limitar a 100 filas para no exceder tokens
-      const limited=rows.slice(0,100);
-      setAiCargaExcelPreview(limited.slice(0,5));
-      // Limpiar filas: convertir fechas JS a string legible
-      const cleaned=limited.map(row=>{
-        const out={};
-        Object.entries(row).forEach(([k,v])=>{
-          if(v instanceof Date){
-            out[k]=`${String(v.getDate()).padStart(2,"0")}/${String(v.getMonth()+1).padStart(2,"0")}/${v.getFullYear()}`;
-          } else {
-            out[k]=String(v).trim();
-          }
-        });
-        return out;
-      }).filter(r=>Object.values(r).some(v=>v&&v!==""));
-
-      // Si hay más de 30 filas, procesar en batches de 30
-      const BATCH=30;
-      const allResults=[];
-      for(let i=0;i<cleaned.length;i+=BATCH){
-        const batch=cleaned.slice(i,i+BATCH);
-        const raw=await callGeminiCarga([{role:"user",content:buildExcelPrompt(batch)}]);
-        const clean2=raw.replace(/```json|```/g,"").trim();
-        const parsed=JSON.parse(clean2);
-        allResults.push(...(Array.isArray(parsed)?parsed:[parsed]));
-      }
-      setAiCargaResult(allResults);
-    }catch(e){setAiCargaResult({error:"Error al procesar archivo: "+e.message});}
-    setAiCargaLoading(false);
-  };
-
-  // ✅ Proxy seguro: OR_KEY vive en el servidor (api/ai.js), nunca en el frontend
-  const callGeminiCarga=async(messages)=>{
-    const r=await fetch("/api/ai",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({messages,max_tokens:2000,temperature:0.1})
-    });
-    const j=await r.json();
-    if(j.error)throw new Error(j.error.message);
-    return j.choices?.[0]?.message?.content||"";
-  };
-
-  const parseGastoTexto=async()=>{
-    if(!aiCargaText.trim())return;
-    setAiCargaLoading(true);setAiCargaResult(null);
-    try{
-      const raw=await callGeminiCarga([{role:"user",content:buildCargaPrompt(aiCargaText)}]);
-      const clean=raw.replace(/```json|```/g,"").trim();
-      setAiCargaResult(JSON.parse(clean));
-    }catch(e){setAiCargaResult({error:"Error al interpretar: "+e.message});}
-    setAiCargaLoading(false);
-  };
-
-  const parseGastoBulk=async()=>{
-    if(!aiCargaBulk.trim())return;
-    setAiCargaLoading(true);setAiCargaResult(null);
-    try{
-      const raw=await callGeminiCarga([{role:"user",content:buildBulkPrompt(aiCargaBulk)}]);
-      const clean=raw.replace(/```json|```/g,"").trim();
-      const parsed=JSON.parse(clean);
-      setAiCargaResult(Array.isArray(parsed)?parsed:[parsed]);
-    }catch(e){setAiCargaResult({error:"Error al interpretar: "+e.message});}
-    setAiCargaLoading(false);
-  };
-
-  const parseGastoImagen=async()=>{
-    if(!aiCargaImageB64)return;
-    setAiCargaLoading(true);setAiCargaResult(null);
-    try{
-      const messages=[{role:"user",content:[
-        {type:"image_url",image_url:{url:`data:image/jpeg;base64,${aiCargaImageB64}`}},
-        {type:"text",text:buildImagePrompt()}
-      ]}];
-      const raw=await callGeminiCarga(messages);
-      const clean=raw.replace(/```json|```/g,"").trim();
-      const parsed=JSON.parse(clean);
-      // Siempre array — si Gemini devuelve objeto único lo normalizamos
-      setAiCargaResult(Array.isArray(parsed)?parsed:[parsed]);
-    }catch(e){setAiCargaResult({error:"Error al analizar imagen: "+e.message});}
-    setAiCargaLoading(false);
-  };
-
-  const confirmarGastoCargaIA=(item)=>{
-    const cat=cats.find(c=>c.id===item.cat)||cats[0];
-    const sub=cat?.items.find(s=>s.id===item.sub)||cat?.items[0];
-    setForm(f=>({...f,cat:cat?.id||f.cat,sub:sub?.id||f.sub,monto:String(item.monto||""),desc:item.descripcion||"",medio_pago:item.medio_pago||"efectivo"}));
-    setAiCargaModal(false);setAiCargaResult(null);setAiCargaText("");setAiCargaImageB64(null);setAiCargaImageName("");
-    setTab("gastos");setShowForm(true);
-  };
-
-  const guardarGastoCargaIA=async(item)=>{
-    const cat=cats.find(c=>c.id===item.cat)||cats[0];
-    const sub=cat?.items.find(s=>s.id===item.sub)||cat?.items[0];
-    const d=new Date(todayISO()+"T12:00:00");
-    const row={user_id:userId,year:d.getFullYear(),month:d.getMonth(),cat:cat?.id,sub:sub?.id,monto:parseFloat(item.monto),descripcion:item.descripcion||null,medio_pago:item.medio_pago||"efectivo",fecha:d.toLocaleDateString("es-AR"),tc_at_time:tc,cat_label:cat?.label,sub_label:sub?.label,sub_icon:sub?.icon,cat_color:cat?.color,cat_icon:cat?.icon};
-    const {data,error}=await supabase.from("gastos").insert(row).select().single();
-    if(error){toast("Error al guardar: "+error.message,"error");return;}
-    if(data)setGastos(gs=>[...gs,data]);
-    setAiCargaModal(false);setAiCargaResult(null);setAiCargaText("");setAiCargaImageB64(null);setAiCargaImageName("");
-    saveTcHistory(tc);
-  };
-
-  const confirmarTodosGastosIA=async(items)=>{
-    setAiCargaLoading(true);
-    // ✅ FIX: insert de array único — si falla, ningún registro queda guardado a medias
-    const rows=items.map(item=>{
-      const cat=cats.find(c=>c.id===item.cat)||cats[0];
-      const sub=cat?.items.find(s=>s.id===item.sub)||cat?.items[0];
-      let fechaFmt=new Date(todayISO()+"T12:00:00").toLocaleDateString("es-AR");
-      let fYear=new Date().getFullYear(), fMonth=new Date().getMonth();
-      if(item.fecha&&item.fecha!=="null"&&item.fecha.includes("/")){
-        const parts=item.fecha.split("/");
-        if(parts.length===3){
-          const day=parseInt(parts[0]),month=parseInt(parts[1])-1,year=parseInt(parts[2]);
-          if(!isNaN(day)&&!isNaN(month)&&!isNaN(year)){
-            const fd=new Date(year,month,day,12,0,0);
-            fechaFmt=fd.toLocaleDateString("es-AR");
-            fYear=fd.getFullYear(); fMonth=fd.getMonth();
-          }
-        }
-      }
-      return{user_id:userId,year:fYear,month:fMonth,cat:cat?.id,sub:sub?.id,monto:parseFloat(item.monto),descripcion:item.descripcion||null,medio_pago:item.medio_pago||"efectivo",fecha:fechaFmt,tc_at_time:tc,cat_label:cat?.label,sub_label:sub?.label,sub_icon:sub?.icon,cat_color:cat?.color,cat_icon:cat?.icon};
-    });
-    const {data:saved,error}=await supabase.from("gastos").insert(rows).select();
-    if(error){
-      toast("Error al guardar: "+error.message+" — Ningún gasto fue guardado.","error");
-      setAiCargaLoading(false);
-      return;
-    }
-    if(saved)setGastos(gs=>[...gs,...saved]);
-    setAiCargaLoading(false);
-    setAiCargaModal(false);setAiCargaResult(null);setAiCargaBulk("");setAiCargaExcelName("");setAiCargaExcelPreview([]);
-    saveTcHistory(tc);
-  };
-  // ──────────────────────────────────────────────────────────────────────────
-
-  const buildChartSVG=(chart)=>{
-    if(!chart||!chart.data||!chart.data.length)return null;
-    const W=560,H=260,PAD={t:36,r:20,b:56,l:70};
-    const cW=W-PAD.l-PAD.r,cH=H-PAD.t-PAD.b;
-    if(chart.type==="bar"||chart.type==="bars"){
-      const max=Math.max(...chart.data.map(d=>d.value),1);
-      const bW=Math.max(18,Math.floor(cW/chart.data.length)-8);
-      return`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;border-radius:10px;background:${C.bg3}">
-        <text x="${W/2}" y="22" text-anchor="middle" fill="${C.t}" font-size="13" font-family="sans-serif">${chart.title||""}</text>
-        ${[0,0.25,0.5,0.75,1].map(f=>{
-          const y=PAD.t+cH*(1-f);
-          const v=Math.round(max*f);
-          return`<line x1="${PAD.l}" y1="${y}" x2="${W-PAD.r}" y2="${y}" stroke="${C.bd}" stroke-width="1"/>
-          <text x="${PAD.l-6}" y="${y+4}" text-anchor="end" fill="${C.t3}" font-size="10" font-family="sans-serif">${v>=1000?Math.round(v/1000)+"K":v}</text>`;
-        }).join("")}
-        ${chart.data.map((d,i)=>{
-          const x=PAD.l+(cW/chart.data.length)*i+(cW/chart.data.length-bW)/2;
-          const bH=Math.max(2,(d.value/max)*cH);
-          const y=PAD.t+cH-bH;
-          const color=d.color||COLORS[i%COLORS.length];
-          return`<rect x="${x}" y="${y}" width="${bW}" height="${bH}" fill="${color}" rx="3" opacity="0.9"/>
-          <text x="${x+bW/2}" y="${H-PAD.b+14}" text-anchor="middle" fill="${C.t2}" font-size="9" font-family="sans-serif">${d.label.length>8?d.label.slice(0,7)+"…":d.label}</text>
-          <text x="${x+bW/2}" y="${y-4}" text-anchor="middle" fill="${color}" font-size="9" font-family="sans-serif" font-weight="bold">${d.value>=1000?Math.round(d.value/1000)+"K":d.value}</text>`;
-        }).join("")}
-      </svg>`;
-    }
-    if(chart.type==="donut"||chart.type==="pie"){
-      const total=chart.data.reduce((s,d)=>s+d.value,0);
-      let angle=-Math.PI/2;
-      const cx=W/2,cy=H/2,r=Math.min(cW,cH)/2-10,ir=r*0.55;
-      const slices=chart.data.map((d,i)=>{
-        const a=(d.value/total)*2*Math.PI;
-        const x1=cx+r*Math.cos(angle),y1=cy+r*Math.sin(angle);
-        angle+=a;
-        const x2=cx+r*Math.cos(angle),y2=cy+r*Math.sin(angle);
-        const ix1=cx+ir*Math.cos(angle-a),iy1=cy+ir*Math.sin(angle-a);
-        const ix2=cx+ir*Math.cos(angle),iy2=cy+ir*Math.sin(angle);
-        const color=d.color||COLORS[i%COLORS.length];
-        const pct=Math.round((d.value/total)*100);
-        return`<path d="M${x1},${y1} A${r},${r},0,${a>Math.PI?1:0},1,${x2},${y2} L${ix2},${iy2} A${ir},${ir},0,${a>Math.PI?1:0},0,${ix1},${iy1} Z" fill="${color}" opacity="0.9"/>
-        <text x="${cx+((r+ir)/2+8)*Math.cos(angle-a/2)}" y="${cy+((r+ir)/2+8)*Math.sin(angle-a/2)+4}" text-anchor="middle" fill="${color}" font-size="9" font-family="sans-serif">${pct>5?pct+"%":""}</text>`;
-      });
-      const legendY=H-PAD.b+10;
-      const legItems=chart.data.slice(0,6).map((d,i)=>{
-        const x=PAD.l+(i*(cW/Math.min(chart.data.length,6)));
-        const color=d.color||COLORS[i%COLORS.length];
-        return`<rect x="${x}" y="${legendY}" width="8" height="8" fill="${color}" rx="2"/>
-        <text x="${x+11}" y="${legendY+8}" fill="${C.t2}" font-size="9" font-family="sans-serif">${d.label.length>7?d.label.slice(0,6)+"…":d.label}</text>`;
-      });
-      return`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;border-radius:10px;background:${C.bg3}">
-        <text x="${W/2}" y="22" text-anchor="middle" fill="${C.t}" font-size="13" font-family="sans-serif">${chart.title||""}</text>
-        ${slices.join("")}
-        <circle cx="${cx}" cy="${cy}" r="${ir-2}" fill="${C.bg3}"/>
-        <text x="${cx}" y="${cy+5}" text-anchor="middle" fill="${C.t}" font-size="11" font-family="sans-serif" font-weight="bold">Total</text>
-        ${legendY>0?legItems.join(""):""}
-      </svg>`;
-    }
-    if(chart.type==="line"){
-      const max=Math.max(...chart.data.map(d=>d.value),1);
-      const pts=chart.data.map((d,i)=>{
-        const x=PAD.l+(i/(chart.data.length-1||1))*cW;
-        const y=PAD.t+cH*(1-d.value/max);
-        return{x,y,d};
-      });
-      const path=pts.map((p,i)=>`${i===0?"M":"L"}${p.x},${p.y}`).join(" ");
-      const area=`M${pts[0].x},${PAD.t+cH} ${pts.map(p=>`L${p.x},${p.y}`).join(" ")} L${pts[pts.length-1].x},${PAD.t+cH} Z`;
-      return`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;border-radius:10px;background:${C.bg3}">
-        <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${C.blue}" stop-opacity="0.3"/><stop offset="100%" stop-color="${C.blue}" stop-opacity="0"/></linearGradient></defs>
-        <text x="${W/2}" y="22" text-anchor="middle" fill="${C.t}" font-size="13" font-family="sans-serif">${chart.title||""}</text>
-        ${[0,0.25,0.5,0.75,1].map(f=>{
-          const y=PAD.t+cH*(1-f);
-          const v=Math.round(max*f);
-          return`<line x1="${PAD.l}" y1="${y}" x2="${W-PAD.r}" y2="${y}" stroke="${C.bd}" stroke-width="1"/>
-          <text x="${PAD.l-6}" y="${y+4}" text-anchor="end" fill="${C.t3}" font-size="10" font-family="sans-serif">${v>=1000?Math.round(v/1000)+"K":v}</text>`;
-        }).join("")}
-        <path d="${area}" fill="url(#lg)"/>
-        <path d="${path}" fill="none" stroke="${C.blue}" stroke-width="2" stroke-linejoin="round"/>
-        ${pts.map(p=>`<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${C.blue}"/>
-        <text x="${p.x}" y="${H-PAD.b+14}" text-anchor="middle" fill="${C.t3}" font-size="9" font-family="sans-serif">${p.d.label.length>4?p.d.label.slice(0,4):p.d.label}</text>`).join("")}
-      </svg>`;
-    }
-    return null;
-  };
-
-  const askAI=async(q)=>{
-    setAiLoading(true);setAiResponse("");setAiChart(null);
-    const ctx=buildCtx();
-    const prompt=`Sos un asesor financiero personal experto. El usuario vive en Argentina (contexto: alta inflación, tipo de cambio blue relevante, economía volátil).
-Pregunta: ${q||"Hacé un análisis completo"}.
-
-DATOS FINANCIEROS:
-${ctx}
-
-INSTRUCCIONES DE RESPUESTA:
-1. Respondé en español, directo, con bullets y números reales.
-2. Máximo 300 palabras de texto.
-3. Si la pregunta o los datos se prestan para un gráfico, incluí AL FINAL un bloque JSON con este formato exacto (sin markdown, sin backticks):
-CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre","value":1234,"color":"#4E9EF5"},...]}
-   - type puede ser: "bar", "donut", "line"
-   - Para "line" los datos deben ser series temporales (ej: meses)
-   - Para "donut" son proporciones (ej: gastos por categoría)
-   - Para "bar" son comparaciones
-   - Solo incluí CHART_JSON si realmente aporta valor al análisis
-4. No incluyas CHART_JSON si no hay datos suficientes para graficarlo.`;
-
-    try{
-      const r=await fetch("/api/ai",{
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({messages:[{role:"user",content:prompt}],max_tokens:1200,temperature:0.7})
-      });
-      const j=await r.json();
-      if(j.error){setAiResponse("Error de API: "+j.error.message);setAiLoading(false);return;}
-      const raw=j.choices?.[0]?.message?.content||"Sin respuesta.";
-      const chartIdx=raw.indexOf("CHART_JSON:");
-      if(chartIdx!==-1){
-        const textPart=raw.slice(0,chartIdx).trim();
-        const jsonStr=raw.slice(chartIdx+11).trim();
-        try{
-          const parsed=JSON.parse(jsonStr);
-          // Inyectar colores de categorías si coinciden
-          if(parsed.data){
-            parsed.data=parsed.data.map(d=>{
-              const matchCat=cats.find(c=>c.label.toLowerCase()===d.label.toLowerCase());
-              return matchCat?{...d,color:matchCat.color}:d;
-            });
-          }
-          setAiChart(parsed);
-        }catch{}
-        setAiResponse(textPart||"Gráfico generado.");
-      } else {
-        setAiResponse(raw);
-      }
-    }catch(e){setAiResponse("Error de conexión: "+e.message);}
-    setAiLoading(false);
-  };
-
   const AYUDA_STEPS=[
     {icon:"trend",   title:"Dashboard",      desc:"El Dashboard es tu pantalla principal. Muestra un resumen de ingresos, gastos y balance del período seleccionado. Usá los botones Mes/Año arriba para cambiar la vista."},
     {icon:"cart",    title:"Cargar gastos",   desc:"En la solapa Gastos, hacé click en '+ Nuevo gasto'. Elegí la categoría, subcategoría, monto, medio de pago y fecha. El gasto se asigna automáticamente al mes de la fecha que ponés."},
@@ -2438,24 +2013,8 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
     {icon:"archive", title:"Presupuesto",     desc:"En Presupuesto podés definir límites por categoría y subcategoría para cada mes. Cuando superás el 80% aparece una alerta en amarillo; al superarlo, en rojo. Podés copiar el presupuesto al mes siguiente con un click."},
     {icon:"home",    title:"Categorías",      desc:"En Categorías podés personalizar todas las categorías y subcategorías. Agregá, editá o eliminá según tus gastos reales. Los cambios aplican a todos los meses."},
     {icon:"card",    title:"Tipo de cambio",  desc:"La barra de TC muestra el valor oficial BNA actualizado automáticamente. Hacé click en '▼ Cotizaciones' para ver todos los tipos de cambio y elegir cuál usar. También podés ingresar un TC manual."},
-    {icon:"activity",title:"Análisis IA",     desc:"El botón '✦ Análisis IA' en la barra superior abre un chat con inteligencia artificial que analiza tus datos reales. Podés pedir análisis, consejos de ahorro o que genere gráficos de tus finanzas."},
     {icon:"flag",    title:"Gastos hormiga",  desc:"La app detecta automáticamente los 'gastos hormiga': subcategorías con 3 o más transacciones en el mes. Aparecen como alertas en violeta en el dashboard para que los tengas en cuenta."},
   ];
-
-  const askAyuda=async(q)=>{
-    if(!q.trim())return;
-    setAyudaLoading(true);setAyudaResp("");
-    try{
-      const r=await fetch("/api/ai",{
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({messages:[{role:"user",content:`Sos el asistente de soporte de FinanzasApp, una app de gestión de gastos personales para Argentina. Respondé en español, de forma clara y amigable, en máximo 150 palabras. Pregunta del usuario: ${q}`}],max_tokens:400,temperature:0.5})
-      });
-      const j=await r.json();
-      setAyudaResp(j.choices?.[0]?.message?.content||"No pude responder, intentá de nuevo.");
-    }catch{setAyudaResp("Error de conexión.");}
-    setAyudaLoading(false);
-  };
 
   const [confirm, confirmNode] = useConfirm();
 
@@ -2653,8 +2212,6 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
         <div style={{marginLeft:"auto",display:"flex",gap:6}}>
           <Btn small onClick={generarShareUrl} title="Compartir resumen del mes">↗ Compartir</Btn>
           <Btn small onClick={()=>setChangeLogModal(true)} title="Historial de cambios">📋 Historial</Btn>
-          <Btn small onClick={()=>{setAiCargaModal(true);setAiCargaResult(null);setAiCargaText("");setAiCargaBulk("");setAiCargaImageB64(null);setAiCargaImageName("");}}>⚡ Cargar con IA</Btn>
-          <Btn small primary onClick={()=>{setAiResponse("");setAiModal(true);}}>✦ Análisis IA</Btn>
         </div>
       </div>
 
@@ -2714,7 +2271,6 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
         {/* FAB — Speed Dial */}
         {(()=>{
           const fabItems=[
-            {icon:"zap",label:"Cargar con IA",color:C.purple,action:()=>{setAiCargaModal(true);setAiCargaResult(null);setAiCargaText("");setAiCargaBulk("");setAiCargaImageB64(null);setAiCargaImageName("");setFabOpen(false);}},
             {icon:"activity",label:"Gasto rápido",color:C.blue,action:()=>{setQuickModal(true);setQuickType("gasto");setQuickError("");setQuickOk(false);setFabOpen(false);}},
             {icon:"dollar",label:"Ingreso",color:C.green,action:()=>{setQuickModal(true);setQuickType("ingreso");setQuickError("");setQuickOk(false);setFabOpen(false);}},
           ];
@@ -3376,13 +2932,9 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
               {id:"saldos",label:"💼 Fondos"},
               {id:"activos",label:"📊 Activos"},
               {id:"analisis",label:"📈 Análisis"},
-              {id:"noticias",label:"🌐 Noticias"},
               {id:"historial",label:"📋 Historial"},
             ].map(t=>(
-              <button key={t.id} onClick={()=>{
-                setInvSubTab(t.id);
-                if(t.id==="noticias"){fetchNoticias();fetchConsejos();}
-              }}
+              <button key={t.id} onClick={()=>setInvSubTab(t.id)}
                 style={{flex:"1 1 80px",padding:"8px 4px",fontSize:12,fontWeight:500,border:"none",cursor:"pointer",borderRadius:8,
                   background:invSubTab===t.id?C.bg4:"transparent",
                   color:invSubTab===t.id?C.t:C.t2,transition:"all .18s",whiteSpace:"nowrap"}}>
@@ -3676,61 +3228,6 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
             </div>;
           })()}
 
-          {/* ── SUB-TAB: NOTICIAS ── */}
-          {invSubTab==="noticias"&&<>
-            {noticiasLoading&&<div style={{display:"flex",alignItems:"center",gap:10,color:C.t2,fontSize:12,padding:"32px 0",justifyContent:"center"}}>
-              <div style={{width:18,height:18,border:`2px solid ${C.blue}`,borderTopColor:"transparent",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
-              Cargando noticias financieras...
-            </div>}
-            {noticiasData&&!noticiasData.error&&!noticiasLoading&&<>
-              {/* Indicadores */}
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))",gap:8,marginBottom:16}}>
-                {noticiasData.indicadores?.map((ind,i)=>(
-                  <div key={i} style={{background:C.bg2,border:`1px solid ${ind.positivo?C.green+"33":C.red+"33"}`,borderRadius:10,padding:"12px 14px"}}>
-                    <div style={{fontSize:10,color:C.t3,marginBottom:4}}>{ind.nombre}</div>
-                    <div style={{fontSize:15,fontWeight:700,color:C.t}}>{hideAmounts&&ind.nombre.includes("Dólar")?"••••":ind.valor}</div>
-                    <div style={{fontSize:11,color:ind.positivo?C.green:C.red,marginTop:2}}>{ind.variacion}</div>
-                  </div>
-                ))}
-              </div>
-              {/* Noticias */}
-              <div style={{marginBottom:16}}>
-                <div style={{fontSize:10,fontWeight:600,color:C.t3,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12}}>Últimas noticias financieras Argentina</div>
-                {noticiasData.noticias?.map((n,i)=>{
-                  const impColor=n.impacto==="positivo"?C.green:n.impacto==="negativo"?C.red:C.amber;
-                  return<div key={i} style={{background:C.bg2,border:`1px solid ${C.bd}`,borderRadius:12,padding:"14px 18px",marginBottom:8,borderLeft:`3px solid ${impColor}`}}>
-                    <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,flexWrap:"wrap"}}>
-                      <span style={{fontSize:10,background:impColor+"22",color:impColor,padding:"2px 8px",borderRadius:10,fontWeight:600}}>{n.categoria}</span>
-                      <span style={{fontSize:10,color:impColor}}>{n.impacto==="positivo"?"↑ Positivo":n.impacto==="negativo"?"↓ Negativo":"→ Neutral"}</span>
-                    </div>
-                    <div style={{fontSize:13,fontWeight:500,color:C.t,marginBottom:5}}>{n.titulo}</div>
-                    <div style={{fontSize:11,color:C.t2,lineHeight:1.7}}>{n.resumen}</div>
-                  </div>;
-                })}
-              </div>
-              {/* Consejos IA */}
-              <div style={{background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.purple}33`,borderRadius:14,padding:"18px 20px"}}>
-                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-                  <div>
-                    <div style={{fontSize:12,fontWeight:600,color:C.t}}>✦ Consejos de inversión para tu perfil</div>
-                    <div style={{fontSize:11,color:C.t3,marginTop:2}}>Basado en tu cartera actual y el contexto económico de Argentina</div>
-                  </div>
-                  {consejosData&&<button onClick={()=>{setConsejosData("");setTimeout(fetchConsejos,100);}} style={{background:"none",border:`1px solid ${C.bd}`,borderRadius:6,padding:"4px 10px",cursor:"pointer",color:C.t3,fontSize:11}}>↻ Regenerar</button>}
-                </div>
-                {consejosLoading&&<div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:C.t3,padding:"8px 0"}}>
-                  <div style={{display:"flex",gap:4}}>{[0,0.15,0.3].map((d,i)=><div key={i} style={{width:6,height:6,borderRadius:"50%",background:C.purple,animation:`pulse 1s ${d}s infinite`}}/>)}</div>
-                  Analizando tu cartera...
-                </div>}
-                {consejosData&&!consejosLoading&&<div style={{fontSize:12,color:C.t2,lineHeight:1.9,whiteSpace:"pre-wrap"}}>{consejosData}</div>}
-                {!consejosData&&!consejosLoading&&<div style={{fontSize:11,color:C.t3,textAlign:"center",padding:"12px 0"}}>Cargando consejos personalizados...</div>}
-              </div>
-              <div style={{fontSize:10,color:C.t3,marginTop:10,textAlign:"center"}}>⚠ Información generada por IA con fines educativos. No es asesoramiento financiero. Consultá a un profesional antes de invertir.</div>
-            </>}
-            {noticiasData?.error&&!noticiasLoading&&<div style={{background:C.red+"12",border:`1px solid ${C.red}33`,borderRadius:10,padding:"16px",fontSize:12,color:C.red}}>{noticiasData.error}</div>}
-            {!noticiasData&&!noticiasLoading&&<div style={{textAlign:"center",padding:"32px 0"}}>
-              <button onClick={()=>{fetchNoticias();fetchConsejos();}} style={{background:C.blue,color:"#fff",border:"none",borderRadius:9,padding:"10px 24px",cursor:"pointer",fontSize:13,fontWeight:500}}>🌐 Cargar noticias y análisis</button>
-            </div>}
-          </>}
         </>}
         {tab==="reporte"&&<>
           <div style={{fontSize:14,fontWeight:500,marginBottom:16}}>Reporte — {viewMode==="year"?selYear:`${MONTHS[selMonth]} ${selYear}`}</div>
@@ -5372,7 +4869,7 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
         {tab==="ayuda"&&<>
           <div style={{marginBottom:20}}>
             <div style={{fontSize:14,fontWeight:600,marginBottom:4}}>❓ Centro de Ayuda</div>
-            <div style={{fontSize:12,color:C.t3}}>Aprendé a usar la app paso a paso o hacé una pregunta directamente.</div>
+            <div style={{fontSize:12,color:C.t3}}>Aprendé a usar la app paso a paso.</div>
           </div>
           {/* Steps nav */}
           <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
@@ -5403,231 +4900,10 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
           <div style={{height:4,borderRadius:4,background:C.bg4,marginBottom:24,overflow:"hidden"}}>
             <div style={{height:"100%",borderRadius:4,background:`linear-gradient(90deg,${C.purple}88,${C.purple})`,width:`${((ayudaStep+1)/AYUDA_STEPS.length)*100}%`,transition:"width .4s ease"}}/>
           </div>
-          {/* Chat de preguntas */}
-          <div style={{background:`linear-gradient(135deg,${C.bg2},${C.bg3})`,border:`1px solid ${C.bd}`,borderRadius:14,padding:"20px 22px"}}>
-            <div style={{fontSize:12,fontWeight:600,color:C.t,marginBottom:4}}>💬 ¿Tenés alguna duda?</div>
-            <div style={{fontSize:11,color:C.t3,marginBottom:14}}>Preguntale al asistente de la app — responde en segundos.</div>
-            <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:12}}>
-              {["¿Cómo cargo un gasto?","¿Qué es el TC Blue?","¿Cómo funciona el presupuesto?","¿Qué son los gastos hormiga?"].map(q=>
-                <button key={q} onClick={()=>{setAyudaQ(q);askAyuda(q);}} style={{background:C.bg4,border:`1px solid ${C.bd2}`,borderRadius:7,padding:"5px 10px",cursor:"pointer",fontSize:11,color:C.t2}}>{q}</button>
-              )}
-            </div>
-            <div style={{display:"flex",gap:8,marginBottom:12}}>
-              <input style={inp} placeholder="Escribí tu pregunta..." value={ayudaQ} onChange={e=>setAyudaQ(e.target.value)} onKeyDown={e=>e.key==="Enter"&&askAyuda(ayudaQ)}/>
-              <Btn primary onClick={()=>askAyuda(ayudaQ)} disabled={ayudaLoading}>{ayudaLoading?"...":"Preguntar"}</Btn>
-            </div>
-            {ayudaLoading&&<div style={{display:"flex",alignItems:"center",gap:8,fontSize:12,color:C.t3,padding:"8px 0"}}>
-              <div style={{display:"flex",gap:4}}>{[0,0.15,0.3].map((d,i)=><div key={i} style={{width:6,height:6,borderRadius:"50%",background:C.purple,animation:`pulse 1s ${d}s infinite`}}/>)}</div>
-              Pensando...
-            </div>}
-            {ayudaResp&&!ayudaLoading&&<div style={{background:C.bg4,border:`1px solid ${C.purple}33`,borderRadius:10,padding:"14px 16px",fontSize:13,color:C.t,lineHeight:1.7,whiteSpace:"pre-wrap"}}>
-              <span style={{fontSize:10,color:C.purple,fontWeight:600,display:"block",marginBottom:6}}>ASISTENTE</span>
-              {ayudaResp}
-            </div>}
-          </div>
         </>}
       </div>
 
       {/* MODALS */}
-
-      {/* MODAL AI CARGA INTELIGENTE */}
-      {aiCargaModal&&<Modal title="⚡ Cargar gasto con IA" onClose={()=>{setAiCargaModal(false);setAiCargaResult(null);}} wide>
-        <div style={{fontSize:12,color:C.t2,marginBottom:16}}>Describí el gasto, subí una foto de ticket o cargá varios de una vez. Gemini lo interpreta automáticamente.</div>
-
-        {/* Tabs */}
-        <div style={{display:"flex",background:C.bg3,borderRadius:8,marginBottom:16,overflow:"hidden"}}>
-          {[{id:"texto",label:"✍️ Texto libre"},{id:"imagen",label:"📷 Foto / Ticket"},{id:"excel",label:"📊 Excel / CSV"},{id:"bulk",label:"📋 Varios gastos"}].map(t=>(
-            <button key={t.id} onClick={()=>{setAiCargaTab(t.id);setAiCargaResult(null);}} style={{flex:1,padding:"8px 0",fontSize:12,border:"none",cursor:"pointer",background:aiCargaTab===t.id?C.bg4:"transparent",color:aiCargaTab===t.id?C.t:C.t2,fontWeight:aiCargaTab===t.id?500:400,borderBottom:aiCargaTab===t.id?`2px solid ${C.blue}`:"2px solid transparent"}}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* TAB TEXTO */}
-        {aiCargaTab==="texto"&&<div>
-          <div style={{fontSize:11,color:C.t3,marginBottom:8}}>Describí el gasto como quieras — con o sin monto, medio de pago, fecha:</div>
-          <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
-            {["Pagué 18500 en el supermercado con débito","Uber 4200 ayer a la noche","Luz 35000 con Visa este mes","Alquiler 280000 efectivo","Netflix 6500 Mastercard","Médico 15000 prepaga hoy"].map(ej=>(
-              <button key={ej} onClick={()=>setAiCargaText(ej)} style={{background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:6,padding:"4px 10px",cursor:"pointer",fontSize:11,color:C.t3}}>{ej}</button>
-            ))}
-          </div>
-          <textarea
-            style={{...inp,minHeight:72,resize:"vertical",marginBottom:12}}
-            placeholder='Ej: "Pagué 18500 en el supermercado con débito" o "Uber 4200 ayer" o "Luz 35000 Visa"'
-            value={aiCargaText}
-            onChange={e=>setAiCargaText(e.target.value)}
-            onKeyDown={e=>e.key==="Enter"&&e.ctrlKey&&parseGastoTexto()}
-          />
-          <Btn primary onClick={parseGastoTexto} disabled={aiCargaLoading||!aiCargaText.trim()}>{aiCargaLoading?"Interpretando...":"⚡ Interpretar"}</Btn>
-        </div>}
-
-        {/* TAB IMAGEN */}
-        {aiCargaTab==="imagen"&&<div>
-          <div style={{fontSize:11,color:C.t3,marginBottom:10}}>Subí una foto del ticket, factura o resumen. Gemini extrae el gasto automáticamente.</div>
-          {!aiCargaImageB64?(
-            <div
-              onClick={()=>document.getElementById("ai-file-input").click()}
-              onDragOver={e=>e.preventDefault()}
-              onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f){const r=new FileReader();r.onload=ev=>{setAiCargaImageB64(ev.target.result.split(",")[1]);setAiCargaImageName(f.name);};r.readAsDataURL(f);}}}
-              style={{border:`2px dashed ${C.bd2}`,borderRadius:10,padding:"32px 20px",textAlign:"center",cursor:"pointer",color:C.t3,marginBottom:12}}
-            >
-              <div style={{fontSize:32,marginBottom:8}}>📷</div>
-              <div style={{fontSize:13,fontWeight:500,color:C.t2,marginBottom:4}}>Arrastrá o hacé clic para subir</div>
-              <div style={{fontSize:11}}>JPG, PNG · máx 5 MB</div>
-            </div>
-          ):(
-            <div style={{marginBottom:12}}>
-              <div style={{fontSize:11,color:C.t3,marginBottom:6}}>📎 {aiCargaImageName}</div>
-              <div style={{display:"flex",gap:8}}>
-                <Btn primary onClick={parseGastoImagen} disabled={aiCargaLoading}>{aiCargaLoading?"Analizando...":"⚡ Analizar imagen"}</Btn>
-                <Btn onClick={()=>{setAiCargaImageB64(null);setAiCargaImageName("");setAiCargaResult(null);}}>Limpiar</Btn>
-              </div>
-            </div>
-          )}
-          <input id="ai-file-input" type="file" accept="image/*" style={{display:"none"}} onChange={e=>{const f=e.target.files[0];if(f){const r=new FileReader();r.onload=ev=>{setAiCargaImageB64(ev.target.result.split(",")[1]);setAiCargaImageName(f.name);};r.readAsDataURL(f);}}}/>
-        </div>}
-
-        {/* TAB EXCEL */}
-        {aiCargaTab==="excel"&&<div>
-          <div style={{fontSize:11,color:C.t3,marginBottom:10}}>Subí un archivo Excel (.xlsx, .xls) o CSV con tus gastos. Gemini los clasifica y respeta las fechas originales.</div>
-          <div style={{background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:8,padding:"10px 14px",marginBottom:12,fontSize:11,color:C.t3}}>
-            <div style={{color:C.t2,fontWeight:500,marginBottom:4}}>Formato esperado de columnas (flexible):</div>
-            <div>Fecha · Descripción / Concepto · Monto / Importe · Medio de pago (opcional)</div>
-            <div style={{marginTop:4,color:C.t3}}>El archivo puede tener otros nombres de columnas — Gemini los interpreta igual. Máx. 100 filas por carga.</div>
-          </div>
-          <div
-            onClick={()=>document.getElementById("ai-excel-input").click()}
-            onDragOver={e=>e.preventDefault()}
-            onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)parseExcel(f);}}
-            style={{border:`2px dashed ${aiCargaExcelName?C.green+"88":C.bd2}`,borderRadius:10,padding:"28px 20px",textAlign:"center",cursor:"pointer",color:C.t3,marginBottom:12,background:aiCargaExcelName?C.green+"08":"transparent",transition:"all .2s"}}
-          >
-            {aiCargaExcelName?(
-              <>
-                <div style={{fontSize:24,marginBottom:6}}>📊</div>
-                <div style={{fontSize:13,fontWeight:500,color:C.green,marginBottom:2}}>{aiCargaExcelName}</div>
-                <div style={{fontSize:11,color:C.t3}}>Hacé clic para cambiar el archivo</div>
-              </>
-            ):(
-              <>
-                <div style={{fontSize:32,marginBottom:8}}>📊</div>
-                <div style={{fontSize:13,fontWeight:500,color:C.t2,marginBottom:4}}>Arrastrá o hacé clic para subir</div>
-                <div style={{fontSize:11}}>.xlsx · .xls · .csv · máx 100 filas</div>
-              </>
-            )}
-          </div>
-          <input id="ai-excel-input" type="file" accept=".xlsx,.xls,.csv" style={{display:"none"}} onChange={e=>{const f=e.target.files[0];if(f)parseExcel(f);e.target.value="";}}/>
-          {/* Preview de primeras filas */}
-          {aiCargaExcelPreview.length>0&&!aiCargaResult&&!aiCargaLoading&&(
-            <div style={{marginBottom:12}}>
-              <div style={{fontSize:11,color:C.t3,marginBottom:6}}>Vista previa — primeras {aiCargaExcelPreview.length} filas detectadas:</div>
-              <div style={{overflowX:"auto",borderRadius:8,border:`1px solid ${C.bd}`}}>
-                <table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
-                  <thead>
-                    <tr style={{background:C.bg4}}>
-                      {Object.keys(aiCargaExcelPreview[0]).slice(0,6).map(k=>(
-                        <th key={k} style={{padding:"6px 10px",textAlign:"left",color:C.t3,fontWeight:500,whiteSpace:"nowrap",borderBottom:`1px solid ${C.bd}`}}>{k}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {aiCargaExcelPreview.map((row,i)=>(
-                      <tr key={i} style={{borderBottom:`1px solid ${C.bd}`}}>
-                        {Object.values(row).slice(0,6).map((v,j)=>(
-                          <td key={j} style={{padding:"6px 10px",color:C.t2,whiteSpace:"nowrap",maxWidth:140,overflow:"hidden",textOverflow:"ellipsis"}}>{String(v)}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>}
-
-        {/* TAB BULK */}
-        {aiCargaTab==="bulk"&&<div>
-          <div style={{fontSize:11,color:C.t3,marginBottom:8}}>Listá varios gastos, uno por línea. Se guardan todos de una vez con la fecha de hoy.</div>
-          <textarea
-            style={{...inp,minHeight:120,resize:"vertical",marginBottom:12,fontFamily:"monospace",fontSize:12}}
-            placeholder={"Supermercado 25000 débito\nNetflix 6500 Mastercard\nNafta 20000 efectivo\nMédico 15000 prepaga\nDelivery sushi 12000 Mercado Pago"}
-            value={aiCargaBulk}
-            onChange={e=>setAiCargaBulk(e.target.value)}
-          />
-          <Btn primary onClick={parseGastoBulk} disabled={aiCargaLoading||!aiCargaBulk.trim()}>{aiCargaLoading?"Interpretando...":"⚡ Interpretar todos"}</Btn>
-        </div>}
-
-        {/* LOADING */}
-        {aiCargaLoading&&<div style={{display:"flex",alignItems:"center",gap:10,color:C.t2,fontSize:13,padding:"16px 0"}}>
-          <div style={{display:"flex",gap:5}}>{[0,0.15,0.3].map((d,i)=><div key={i} style={{width:7,height:7,borderRadius:"50%",background:C.blue,animation:`pulse 1s ${d}s infinite`}}/>)}</div>
-          <span>{aiCargaTab==="excel"?"Procesando planilla con Gemini...":"Gemini está interpretando..."}</span>
-        </div>}
-
-        {/* RESULTADO — error */}
-        {aiCargaResult?.error&&!aiCargaLoading&&(
-          <div style={{background:C.red+"18",border:`1px solid ${C.red}33`,borderRadius:8,padding:"12px 14px",marginTop:16,fontSize:12,color:C.red}}>
-            {aiCargaResult.error}
-          </div>
-        )}
-
-        {/* RESULTADO — un gasto */}
-        {aiCargaResult&&!aiCargaResult.error&&!Array.isArray(aiCargaResult)&&!aiCargaLoading&&(()=>{
-          const d=aiCargaResult;
-          const conf=Math.round((d.confianza||0.8)*100);
-          const cat=cats.find(c=>c.id===d.cat);
-          return<div style={{background:C.bg3,border:`1px solid ${C.bd2}`,borderRadius:12,padding:"18px 20px",marginTop:16}}>
-            <div style={{fontSize:12,fontWeight:600,color:C.blue,marginBottom:14}}>✓ Gasto interpretado</div>
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px 20px",marginBottom:14}}>
-              <div><div style={{fontSize:10,color:C.t3,marginBottom:3}}>MONTO</div><div style={{fontSize:20,fontWeight:700,color:C.red}}>-${Number(d.monto).toLocaleString("es-AR")}</div></div>
-              <div><div style={{fontSize:10,color:C.t3,marginBottom:3}}>DESCRIPCIÓN</div><div style={{fontSize:13,color:C.t}}>{d.descripcion||"—"}</div></div>
-              <div><div style={{fontSize:10,color:C.t3,marginBottom:3}}>CATEGORÍA</div><div style={{display:"flex",alignItems:"center",gap:6}}>{cat&&<div style={{width:18,height:18,borderRadius:4,background:cat.color+"22",display:"flex",alignItems:"center",justifyContent:"center"}}><Ic id={cat.icon} size={10} color={cat.color}/></div>}<span style={{fontSize:12,background:(cat?.color||C.blue)+"22",color:cat?.color||C.blue,padding:"2px 8px",borderRadius:20,fontWeight:500}}>{d.cat_label||d.cat}</span></div></div>
-              <div><div style={{fontSize:10,color:C.t3,marginBottom:3}}>SUBCATEGORÍA</div><span style={{fontSize:12,background:C.green+"22",color:C.green,padding:"2px 8px",borderRadius:20,fontWeight:500}}>{d.sub_label||d.sub}</span></div>
-              <div><div style={{fontSize:10,color:C.t3,marginBottom:3}}>MEDIO DE PAGO</div><span style={{fontSize:12,background:C.amber+"22",color:C.amber,padding:"2px 8px",borderRadius:20,fontWeight:500}}>{d.medio_label||d.medio_pago}</span></div>
-              <div><div style={{fontSize:10,color:C.t3,marginBottom:3}}>CONFIANZA</div><div style={{display:"flex",alignItems:"center",gap:8}}><div style={{flex:1,height:5,borderRadius:3,background:C.bg4}}><div style={{height:"100%",borderRadius:3,background:conf>=80?C.green:conf>=60?C.amber:C.red,width:`${conf}%`,transition:"width .4s"}}/></div><span style={{fontSize:11,color:C.t3}}>{conf}%</span></div></div>
-            </div>
-            {d.nota&&<div style={{background:C.amber+"11",border:`1px solid ${C.amber}33`,borderRadius:8,padding:"8px 12px",fontSize:12,color:C.amber,marginBottom:14}}>{d.nota}</div>}
-            {d.comercio&&<div style={{fontSize:12,color:C.t3,marginBottom:14}}>🏪 Comercio: <span style={{color:C.t}}>{d.comercio}</span></div>}
-            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-              <Btn primary onClick={()=>guardarGastoCargaIA(d)}>✓ Guardar directo</Btn>
-              <Btn onClick={()=>confirmarGastoCargaIA(d)}>✏️ Editar antes</Btn>
-              <Btn onClick={()=>setAiCargaResult(null)}>↩ Reintentar</Btn>
-            </div>
-          </div>;
-        })()}
-
-        {/* RESULTADO — bulk (array) */}
-        {aiCargaResult&&!aiCargaResult.error&&Array.isArray(aiCargaResult)&&!aiCargaLoading&&(()=>{
-          const items=aiCargaResult;
-          const totalMonto=items.reduce((s,x)=>s+Number(x.monto||0),0);
-          return<div style={{marginTop:16}}>
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
-              <div style={{fontSize:12,fontWeight:600,color:C.blue}}>✓ {items.length} gastos interpretados</div>
-              <div style={{fontSize:12,color:C.red,fontWeight:600}}>-${totalMonto.toLocaleString("es-AR")} total</div>
-            </div>
-            <div style={{display:"flex",flexDirection:"column",gap:8,marginBottom:16,maxHeight:300,overflowY:"auto"}}>
-              {items.map((d,i)=>{
-                const cat=cats.find(c=>c.id===d.cat);
-                const conf=Math.round((d.confianza||0.8)*100);
-                return<div key={i} style={{background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:10,padding:"12px 14px",display:"flex",alignItems:"center",gap:12}}>
-                  <div style={{width:32,height:32,borderRadius:8,background:(cat?.color||C.blue)+"22",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><Ic id={cat?.icon||"pkg"} size={15} color={cat?.color||C.blue}/></div>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:12,fontWeight:500,color:C.t,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{d.descripcion}</div>
-                    <div style={{fontSize:11,color:C.t3}}>{d.cat_label} › {d.sub_label} · {d.medio_label||d.medio_pago}{d.fecha&&d.fecha!=="null"?` · 📅 ${d.fecha}`:""}</div>
-                  </div>
-                  <div style={{textAlign:"right",flexShrink:0}}>
-                    <div style={{fontSize:13,fontWeight:600,color:C.red}}>-${Number(d.monto).toLocaleString("es-AR")}</div>
-                    <div style={{fontSize:10,color:conf>=80?C.green:C.amber}}>{conf}%</div>
-                  </div>
-                  <button onClick={()=>confirmarGastoCargaIA(d)} title="Editar este" style={{background:C.blue+"22",border:"none",borderRadius:6,padding:"5px 8px",cursor:"pointer",color:C.blue,fontSize:11,flexShrink:0}}>Editar</button>
-                </div>;
-              })}
-            </div>
-            <div style={{display:"flex",gap:8}}>
-              <Btn primary onClick={()=>confirmarTodosGastosIA(items)} disabled={aiCargaLoading}>{aiCargaLoading?"Guardando...":"✓ Guardar todos"}</Btn>
-              <Btn onClick={()=>setAiCargaResult(null)}>↩ Reintentar</Btn>
-            </div>
-          </div>;
-        })()}
-      </Modal>}
 
       {catModal==="new-cat"&&<Modal title="Nueva categoría" onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} placeholder="Ej: Transporte" value={catDraft.label} onChange={e=>setCatDraft(d=>({...d,label:e.target.value}))}/></div><ColorPicker value={catDraft.color} onChange={c=>setCatDraft(d=>({...d,color:c}))}/><IconPicker value={catDraft.icon} onChange={ic=>setCatDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveNewCat}>Crear</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div></div></Modal>}
       {catModal==="edit-cat"&&<Modal title="Editar categoría" onClose={()=>setCatModal(null)}><div style={{display:"flex",flexDirection:"column",gap:16}}><div><div style={{fontSize:11,color:C.t2,marginBottom:6}}>Nombre</div><input style={inp} value={catDraft.label} onChange={e=>setCatDraft(d=>({...d,label:e.target.value}))}/></div><ColorPicker value={catDraft.color} onChange={c=>setCatDraft(d=>({...d,color:c}))}/><IconPicker value={catDraft.icon} onChange={ic=>setCatDraft(d=>({...d,icon:ic}))}/><div style={{display:"flex",gap:8}}><Btn primary onClick={saveEditCat}>Guardar</Btn><Btn onClick={()=>setCatModal(null)}>Cancelar</Btn></div></div></Modal>}
@@ -5700,28 +4976,6 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
           })}
         </div>;})}
         <div style={{display:"flex",gap:8,marginTop:8}}><Btn primary onClick={saveBudgets}>Guardar</Btn><Btn onClick={()=>setBudgetModal(false)}>Cancelar</Btn></div>
-      </Modal>}
-
-      {aiModal&&<Modal title="✦ Análisis Financiero IA" onClose={()=>{setAiModal(false);setAiChart(null);setAiResponse("");}} wide>
-        <div style={{fontSize:12,color:C.t2,marginBottom:14}}>Gemini analiza tus datos reales y puede generar gráficos automáticamente.</div>
-        <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
-          {["Análisis general","¿Dónde puedo ahorrar?","Gastos excesivos","Gráfico de categorías","Evolución mensual","Tips para Argentina"].map(q=><button key={q} onClick={()=>setAiQ(q)} style={{background:aiQ===q?C.blue+"33":C.bg3,border:`1px solid ${aiQ===q?C.blue+"66":C.bd2}`,borderRadius:7,padding:"6px 12px",cursor:"pointer",fontSize:12,color:aiQ===q?C.blue:C.t2,transition:"all .15s"}}>{q}</button>)}
-        </div>
-        <div style={{display:"flex",gap:8,marginBottom:16}}>
-          <input style={inp} placeholder="O escribí tu pregunta..." value={aiQ} onChange={e=>setAiQ(e.target.value)} onKeyDown={e=>e.key==="Enter"&&!aiLoading&&askAI(aiQ)}/>
-          <Btn primary onClick={()=>askAI(aiQ)} disabled={aiLoading}>{aiLoading?"Analizando...":"✦ Analizar"}</Btn>
-        </div>
-        {aiLoading&&<div style={{display:"flex",alignItems:"center",gap:10,color:C.t2,fontSize:13,padding:"20px 0"}}>
-          <div style={{display:"flex",gap:5}}>{[0,0.15,0.3].map((d,i)=><div key={i} style={{width:7,height:7,borderRadius:"50%",background:C.blue,animation:`pulse 1s ${d}s infinite`}}/>)}</div>
-          <span>Gemini está analizando tus finanzas...</span>
-        </div>}
-        {aiChart&&!aiLoading&&(()=>{const svg=buildChartSVG(aiChart);return svg?<div style={{marginBottom:16,borderRadius:10,overflow:"hidden",border:`1px solid ${C.bd}`}} dangerouslySetInnerHTML={{__html:svg}}/>:null;})()}
-        {aiResponse&&!aiLoading&&<div style={{background:C.bg3,border:`1px solid ${C.bd}`,borderRadius:10,padding:16,fontSize:13,lineHeight:1.8,whiteSpace:"pre-wrap",color:C.t}}>{aiResponse}</div>}
-        {!aiResponse&&!aiLoading&&<div style={{background:C.bg3,borderRadius:10,padding:20,fontSize:12,color:C.t3,textAlign:"center"}}>
-          <div style={{fontSize:24,marginBottom:8}}>✦</div>
-          <div>Seleccioná una consulta rápida o escribí tu pregunta.</div>
-          <div style={{marginTop:6,color:C.t3,fontSize:11}}>Powered by Gemini 2.0 Flash via OpenRouter · Datos del período actual</div>
-        </div>}
       </Modal>}
 
       {/* MODAL CARGA RÁPIDA */}
@@ -6260,7 +5514,7 @@ CHART_JSON:{"type":"bar","title":"Título del gráfico","data":[{"label":"Nombre
             <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:24}}>
               {[{icon:"📂",txt:"Categorías de gasto ya configuradas"},
                 {icon:"💰",txt:"Soporte ARS y USD con TC oficial/blue"},
-                {icon:"📊",txt:"Presupuestos, alertas y análisis con IA"}].map((x,i)=>(
+                {icon:"📊",txt:"Presupuestos, alertas y gráficos"}].map((x,i)=>(
                 <div key={i} style={{display:"flex",alignItems:"center",gap:10,background:C.bg3,borderRadius:8,padding:"8px 12px"}}>
                   <span style={{fontSize:16}}>{x.icon}</span>
                   <span style={{fontSize:12,color:C.t2}}>{x.txt}</span>
